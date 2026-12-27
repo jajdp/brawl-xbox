@@ -28,12 +28,12 @@ other people's binaries. The guide says where they come from.
 
 ## What it does contain of other people's work, and under what permission
 
-This was measured file by file before publishing. **53 patches over 20 files:**
+This was measured file by file before publishing. **57 patches over 23 files:**
 
 | Tree | Patches | Its license | Why that is allowed |
 |---|---|---|---|
-| WiiCompiled's `runtime/` | **46** | **GPL-3.0** (`wiicompiled/LICENSE`, the FSF text) | The GPL grants the right to modify and redistribute, provided the derivative carries the same license. This repository is **GPL-3.0** |
-| [Aurora](https://github.com/encounter/aurora) | **7** | **MIT**, © 2022 Luke Street | MIT permits modified versions, and is compatible with the GPL-3.0 this repository uses. Aurora's own copyright notice travels with it |
+| WiiCompiled's `runtime/` | **48** | **GPL-3.0** (`wiicompiled/LICENSE`, the FSF text) | The GPL grants the right to modify and redistribute, provided the derivative carries the same license. This repository is **GPL-3.0** |
+| [Aurora](https://github.com/encounter/aurora) | **9** | **MIT**, © 2022 Luke Street | MIT permits modified versions, and is compatible with the GPL-3.0 this repository uses. Aurora's own copyright notice travels with it |
 | BrawlRecompiled, the outer project | **0** | none declared | With no license granting it, **not one line** is reproduced: not as a diff, not as patch anchors, not as quoted lines |
 
 That last row is the point. [BrawlRecompiled](https://github.com/josiahg2502-glitch/BrawlRecompiled)

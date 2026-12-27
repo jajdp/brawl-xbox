@@ -1,5 +1,5 @@
-// Punto de entrada del port UWP (Xbox Series X, Dev Mode) de Super Smash Bros. Brawl,
-// sobre el runtime de WiiCompiled.
+// Punto de entrada del port UWP de Super Smash Bros. Brawl (Xbox en modo desarrollador), sobre
+// el runtime de WiiCompiled.
 //
 // En UWP el proceso arranca por CoreApplication, no por main(): SDL3-uwp (SternXD) trae ese
 // cascarón dentro de SDL_RunApp, que crea la CoreWindow y llama a la función de la app en su
@@ -82,6 +82,100 @@ static void MkwUwpProbeAssets() {
     out << "sys/fst.bin CreateFile2: " << (h != INVALID_HANDLE_VALUE ? "abierto" : "NO abre") << " GetLastError=" << GetLastError() << "\n";
     if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
     out.close();
+}
+
+// Pilas de todos los hilos, para el vigilante de vi.cpp.
+//
+// Cuando el juego deja de presentar, lo que hay que saber es a quién espera cada hilo, y en la
+// consola no hay depurador. NtGetNextThread enumera los hilos del propio proceso (la familia APP
+// no tiene Toolhelp) y se busca en marcha: si una consola no lo trae, solo se pierde el volcado.
+// Cada dirección sale como módulo+desplazamiento; las del ejecutable se traducen con el .map que
+// deja el enlace (tools/pilas.py).
+using MkwNtGetNextThread = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+
+// El hilo está suspendido y puede tener cogido el cerrojo del montón o el del registro: aquí no se
+// reserva memoria ni se escribe nada.
+static int MkwUwpWalkStack(CONTEXT c, DWORD64* pcs, int limit) {
+    int n = 0;
+    __try {
+        while (n < limit && c.Rip != 0) {
+            pcs[n++] = c.Rip;
+            DWORD64 image = 0;
+            if (PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(c.Rip, &image, nullptr)) {
+                void* handlerData = nullptr;
+                DWORD64 frame = 0;
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, image, c.Rip, f, &c, &handlerData, &frame, nullptr);
+            } else {
+                c.Rip = *reinterpret_cast<const DWORD64*>(c.Rsp);  // una función hoja
+                c.Rsp += 8;
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return n;
+}
+
+extern "C" void MkwUwpDumpStacks(const char* reason) {
+    static const MkwNtGetNextThread nextThread = [] {
+        HMODULE ntdll = nullptr;
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, L"ntdll.dll", &ntdll);
+        return ntdll != nullptr
+                   ? reinterpret_cast<MkwNtGetNextThread>(GetProcAddress(ntdll, "NtGetNextThread"))
+                   : nullptr;
+    }();
+    if (nextThread == nullptr) {
+        std::fprintf(stderr, "[pilas] NtGetNextThread no esta en esta consola\n");
+        return;
+    }
+    std::fprintf(stderr, "[pilas] %s\n", reason);
+    HANDLE thread = nullptr;
+    for (int i = 0; i < 256; ++i) {
+        HANDLE next = nullptr;
+        const LONG status = nextThread(GetCurrentProcess(), thread,
+                                       THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION,
+                                       0, 0, &next);
+        if (thread != nullptr) CloseHandle(thread);
+        thread = next;
+        if (status < 0) {
+            if (i == 0) {
+                std::fprintf(stderr, "[pilas] NtGetNextThread fallo: 0x%08lX\n", static_cast<unsigned long>(status));
+            }
+            thread = nullptr;
+            break;
+        }
+        const DWORD id = GetThreadId(thread);
+        if (id == GetCurrentThreadId()) continue;
+        DWORD64 pcs[48];
+        int n = 0;
+        if (SuspendThread(thread) == static_cast<DWORD>(-1)) continue;
+        CONTEXT context{};
+        context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+        if (GetThreadContext(thread, &context)) n = MkwUwpWalkStack(context, pcs, 48);
+        ResumeThread(thread);
+
+        char name[64] = "";
+        PWSTR description = nullptr;
+        if (SUCCEEDED(GetThreadDescription(thread, &description)) && description != nullptr) {
+            WideCharToMultiByte(CP_UTF8, 0, description, -1, name, sizeof(name) - 1, nullptr, nullptr);
+            LocalFree(description);
+        }
+        std::string line = "[pilas] hilo " + std::to_string(id) + " \"" + name + "\":";
+        for (int k = 0; k < n; ++k) {
+            void* base = nullptr;
+            char module[MAX_PATH] = "?";
+            RtlPcToFileHeader(reinterpret_cast<void*>(pcs[k]), &base);
+            if (base != nullptr) GetModuleFileNameA(static_cast<HMODULE>(base), module, MAX_PATH);
+            const std::string path(module);
+            const size_t slash = path.find_last_of("\\/");
+            char offset[32];
+            std::snprintf(offset, sizeof(offset), "+%llx",
+                          static_cast<unsigned long long>(pcs[k] - reinterpret_cast<DWORD64>(base)));
+            line += " " + (slash == std::string::npos ? path : path.substr(slash + 1)) + offset;
+        }
+        std::fprintf(stderr, "%s\n", line.c_str());
+    }
+    if (thread != nullptr) CloseHandle(thread);
+    std::fflush(stderr);
 }
 
 static int MkwUwpBootstrap(int argc, char** argv) {

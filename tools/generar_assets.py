@@ -1,28 +1,31 @@
-"""Genera los mosaicos PNG que exige el manifiesto UWP a partir del arte del usuario.
+"""Genera los trece mosaicos PNG que exige el manifiesto UWP a partir de cuatro imagenes tuyas.
 
-El arte vive en `dependencias-usuario\\Display Images\\` y ya viene en las medidas buenas:
+Uso:  python generar_assets.py <carpeta con tus imagenes>
+
+En esa carpeta tienen que estar estas cuatro, en PNG y mejor si ya vienen en estas medidas (si no,
+se recortan centradas y se escalan):
 
     xbox-sq1.png   150x150    el cuadrado pequeno
     xbox-sq2.png   300x300    el cuadrado grande (el cuadro en «Mis juegos y aplicaciones»)
     xbox-ss1.png   620x300    el ancho
     xbox-ss2.png  1240x600    la pantalla de carga
 
-Ni un pixel del juego ni de su decompilacion: es la regla de la casa, y el arte es del usuario.
+Los mosaicos salen en `package\\Assets\\`. Necesita Pillow: `python -m pip install pillow`.
 
 ⚠ Dos cosas que cuestan un empaquetado fallido cada una:
   - Sin `resources.pri`, makeappx exige **tambien** el nombre sin calificador de escala, y ese
     archivo lleva el tamano de `scale-200` (`Square150x150Logo.png` mide 300x300).
   - Los PNG se guardan con `optimize=True`: por encima de 204.800 B, MSBuild corta el empaquetado
-    con APPX3207. Las fuentes del usuario pasan de ese limite y al reescribirlas bajan de sobra.
+    con APPX3207 (makeappx no).
 """
 import sys
 from pathlib import Path
 
-from PIL import Image
+# Con la salida a un archivo, Windows usa su página de códigos y un simple aviso con «⚠» corta el guion.
+for _salida in (sys.stdout, sys.stderr):
+    _salida.reconfigure(encoding="utf-8", errors="replace")
 
-BASE = Path(__file__).resolve().parent.parent.parent  # ...\Super Smash Bros Brawl
-ARTE = BASE / "dependencias-usuario" / "Display Images"
-SALIDA = BASE / "xbox" / "package" / "Assets"
+SALIDA = Path(__file__).resolve().parent.parent / "package" / "Assets"
 
 # destino -> (medidas, archivo de origen)
 TILES = {
@@ -45,11 +48,21 @@ LIMITE_APPX = 204_800
 
 
 def main() -> int:
-    faltan = sorted({o for _, o in TILES.values() if not (ARTE / o).is_file()})
+    if len(sys.argv) != 2:
+        print(__doc__)
+        return 2
+    arte = Path(sys.argv[1])
+    faltan = sorted({o for _, o in TILES.values() if not (arte / o).is_file()})
     if faltan:
-        print("falta arte en " + str(ARTE))
+        print(f"faltan imagenes en {arte}:")
         for f in faltan:
             print("   " + f)
+        return 1
+    # Aqui y no arriba: empaquetar_uwp.py usa la tabla TILES y no necesita Pillow.
+    try:
+        from PIL import Image
+    except ImportError:
+        print("falta Pillow:  python -m pip install pillow")
         return 1
 
     SALIDA.mkdir(parents=True, exist_ok=True)
@@ -57,10 +70,10 @@ def main() -> int:
     grandes = []
     for nombre, ((w, h), origen) in TILES.items():
         if origen not in cache:
-            cache[origen] = Image.open(ARTE / origen).convert("RGBA")
+            cache[origen] = Image.open(arte / origen).convert("RGBA")
         fuente = cache[origen]
-        # El arte ya viene en proporcion; si el destino no la respeta, se recorta centrado antes
-        # de escalar, para no deformarlo.
+        # Si la imagen no respeta la proporcion, se recorta centrada antes de escalar, para no
+        # deformarla.
         destino_prop = w / h
         fuente_prop = fuente.width / fuente.height
         recorte = fuente
@@ -84,9 +97,8 @@ def main() -> int:
 
     print(f"\n{len(TILES)} mosaicos en {SALIDA}")
     if grandes:
-        print("⚠ por encima del limite de APPX3207: " + ", ".join(grandes))
-        print("  con makeappx no suele estorbar; con MSBuild hace falta")
-        print("  /p:AppxPackageValidationEnabled=false")
+        print("⚠ por encima de 200 KB: " + ", ".join(grandes))
+        print("  con makeappx, que es lo que usa este repositorio, no estorba.")
     return 0
 
 

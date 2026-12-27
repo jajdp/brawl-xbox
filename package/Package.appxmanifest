@@ -6,17 +6,19 @@
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap mp rescap">
 
+  <!-- El Publisher y el PublisherDisplayName los pone tools\paquete.ps1, con el nombre de tu certificado.
+       La Version es la única que se cambia a mano: hay que subirla para instalar un paquete nuevo. -->
   <Identity
     Name="WiiCompiled-SuperSmashBrosBrawl"
-    Publisher="CN=Decompilaciones"
-    Version="0.1.0.4"
+    Publisher="CN=CHANGE-ME"
+    Version="0.1.0.7"
     ProcessorArchitecture="x64" />
 
   <mp:PhoneIdentity PhoneProductId="8d2b1f47-3c6a-4e95-b018-7a4f2c9d5e61" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
     <DisplayName>Brawl Recomp</DisplayName>
-    <PublisherDisplayName>Decompilaciones</PublisherDisplayName>
+    <PublisherDisplayName>CHANGE-ME</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
 
@@ -37,7 +39,7 @@
         DisplayName="Brawl Recomp"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png"
-        Description="Port UWP de Super Smash Bros. Brawl (WiiCompiled) para Xbox Series X en modo desarrollador"
+        Description="Port UWP de Super Smash Bros. Brawl (WiiCompiled) para Xbox en modo desarrollador"
         BackgroundColor="transparent">
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/>

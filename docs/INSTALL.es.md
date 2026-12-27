@@ -2,153 +2,295 @@
 
 *(English: [INSTALL.md](INSTALL.md))*
 
-Todo esto se hizo en **una Xbox Series X** en modo desarrollador. En una Series S no se ha probado
-nunca; mira el aviso del [README](../README.es.md).
+Esta guía parte de tu propio disco y termina con el juego funcionando en la consola. Se siguió desde
+una carpeta vacía antes de publicarla, con las órdenes tal como están escritas aquí.
 
-## 0. Antes de nada: la compilación de PC tiene que funcionar
+El port funciona en **una Xbox Series X** y en **una Xbox Series S**, las dos en modo desarrollador; lo
+que se midió en cada una está en el [README](../README.es.md).
 
-Este repositorio porta **el resultado** de BrawlRecompiled, así que primero hay que tenerlo
-compilando y corriendo en el PC, siguiendo *sus* instrucciones. Necesitas su producto `Play\`
-funcionando antes de portar nada. Dos cosas que su README se deja y cuestan tiempo:
+## 0. Dónde se escriben las órdenes
 
-- `extract_wbfs.py` **solo acepta `.wbfs`**. Un `.iso` hay que convertirlo antes.
-- **El traductor no viene compilado**: `dotnet build wiicompiled/translator/Translator.sln -c Release`.
+> **Dónde se escribe:** en **PowerShell 7** —pulsa la tecla **Windows**, escribe `pwsh` y pulsa
+> **Enter**—, en una ventana **normal**: no hace falta «ejecutar como administrador», desde la carpeta
+> de este repositorio.
 
-El disco es *Super Smash Bros. Brawl* `RSBE01` **revisión 1**, y el manifiesto quiere un
-`main_translate.dol` que **no** es el `main.dol` del disco: es ese más los módulos residentes, que
-arma `tools/build_modules.py`. Extraer el disco no basta.
+Ese aviso se repite delante de cada bloque de órdenes, para que cada uno se entienda solo. Tres cosas que
+conviene saber antes del primero:
 
-## 1. Las credenciales del Device Portal
+- **Tiene que ser PowerShell 7**, que no viene con Windows. Si al escribir `pwsh` no aparece nada,
+  instálalo con `winget install Microsoft.PowerShell` y vuelve a abrirlo. En el PowerShell que sí trae
+  Windows (el del fondo azul) estos guiones fallan.
+- **No uses una ventana de administrador.** Nada de esto la necesita, y **estropea** un paso: el
+  certificado se crea para quien ejecuta la orden, así que desde una ventana de administrador acaba en
+  otra cuenta y la firma falla sin decir por qué.
+- **Para abrir la ventana ya en la carpeta que toca**, ve a esa carpeta en el Explorador de archivos,
+  haz clic en la barra de direcciones, escribe `pwsh` y pulsa Enter.
 
-Los scripts de despliegue hablan con la consola por el Device Portal, con autenticación Basic.
-Leen el usuario y la contraseña de un archivo **fuera de este repositorio**:
+Para saber si una orden funcionó, escribe `$?` justo después: `True` quiere decir que sí.
 
-```
-%LOCALAPPDATA%\xbox-devportal\credenciales.txt
-```
+## 1. Antes, la versión de PC tiene que funcionar
 
-Una sola línea, `usuario:contraseña`, tal como los muestra la consola en **Configuración →
-Configuración para desarrolladores** al activar el acceso remoto. Se crea a mano:
+Este repositorio porta **el resultado** de
+[BrawlRecompiled](https://github.com/josiahg2502-glitch/BrawlRecompiled), así que primero hay que
+tenerlo compilado y funcionando en el PC, siguiendo *sus* instrucciones («Building from source», en su
+README). Aquí se hizo con la **versión 0.5.3**. Si el juego no funciona en tu PC, tampoco lo hará en la
+consola.
+
+De esa compilación salen tres carpetas que aquí se usan: `wiicompiled\native-build`,
+`wiicompiled\generated` y `toolchain`. **No las borres.**
+
+Cuatro cosas que cuestan tiempo y que sus instrucciones no dicen:
+
+- **Su extractor de discos solo acepta `.wbfs`** (`tools\extract_wbfs.py`). Un `.iso` hay que
+  convertirlo antes.
+- **El disco es el `RSBE01` revisión 1** (EE. UU.), y no basta con extraerlo: la traducción parte de un
+  `main_translate.dol` que no es el `main.dol` del disco. Lo arma su `build_modules.py`.
+- **El traductor no viene compilado.** Hace falta el [SDK de .NET](https://dotnet.microsoft.com/download)
+  8 o posterior, y un parámetro más, porque una de sus bibliotecas tiene un aviso de seguridad y la
+  compilación se detiene con `error NU1903`. Ese aviso habla de leer archivos de los que uno no se fía, y
+  aquí solo lee los del propio proyecto.
+
+  > **Dónde se escribe:** en **PowerShell 7** —pulsa la tecla **Windows**, escribe `pwsh` y pulsa
+  > **Enter**—, en una ventana **normal**: no hace falta «ejecutar como administrador», desde la
+  > carpeta de BrawlRecompiled.
+
+  ```powershell
+  dotnet build wiicompiled\translator\Translator.sln -c Release -p:NuGetAudit=false
+  ```
+
+- **Pide 16 GB de memoria**, y este port compila la misma cantidad de código.
+
+## 2. Las credenciales del Device Portal
+
+Los guiones hablan con la consola por su Device Portal, que pide un usuario y una contraseña. Se ponen en
+la consola, en **Dev Home**: en la pestaña *Home*, dentro de *Remote Access*, abre **Remote Access
+Settings**, marca **Enable Xbox Device Portal** y, en *Authentication*, elige **Set username and
+password**. De vuelta en la pestaña *Home*, *Remote Access* enseña una dirección como
+`https://192.168.0.10:11443`: lo del medio es la **dirección IP** de tu consola, que hará falta después.
+
+Los guiones las leen de un archivo que está **fuera de este repositorio**, con una sola línea,
+`usuario:contraseña`:
+
+> **Dónde se escribe:** en **PowerShell 7** —pulsa la tecla **Windows**, escribe `pwsh` y pulsa
+> **Enter**—, en una ventana **normal**: no hace falta «ejecutar como administrador», desde cualquier
+> carpeta.
 
 ```powershell
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\xbox-devportal" | Out-Null
-Set-Content "$env:LOCALAPPDATA\xbox-devportal\credenciales.txt" 'tuusuario:tucontrasena' -NoNewline
+Set-Content "$env:LOCALAPPDATA\xbox-devportal\credenciales.txt" 'tuusuario:tucontraseña' -NoNewline
 ```
 
-⚠ **Esas credenciales no van nunca en un script, ni en un commit, ni en una issue.** Son la llave
-de tu consola en tu red. El `.gitignore` bloquea `credenciales.txt`, pero la protección de verdad
-es no escribirlas en ningún otro sitio.
+⚠ **No las pongas nunca en un guion, ni en un commit, ni en una issue.** Son la llave de tu consola
+desde tu red.
 
-## 2. El entorno
+## 3. Tu certificado de firma
+
+Un paquete tiene que ir firmado. El certificado es tuyo, se hace una vez y vale cinco años:
+
+> **Dónde se escribe:** en **PowerShell 7** —pulsa la tecla **Windows**, escribe `pwsh` y pulsa
+> **Enter**—, en una ventana **normal**: no hace falta «ejecutar como administrador», desde cualquier
+> carpeta.
 
 ```powershell
-$env:BRAWL_WIICOMPILED     = 'D:\brawl\wiicompiled'
-$env:BRAWL_LLVM_MINGW      = 'D:\brawl\toolchain\llvm-mingw'
-$env:BRAWL_UWP_DEP         = 'D:\uwp-dep'            # worleydl/uwp-dep, rama dawn-dev
-$env:BRAWL_PLAY            = 'D:\brawl\Play'
-$env:BRAWL_CERT_THUMBPRINT = '<la SHA-1 de tu certificado de firma>'
+$c = New-SelfSignedCertificate -Type Custom -Subject 'CN=TuNombre' -KeyUsage DigitalSignature `
+  -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(5) `
+  -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+$c.Thumbprint
 ```
 
-El certificado es tuyo. Su **CN tiene que coincidir** con el `Publisher` del
-`package/Package.appxmanifest`: el hash de la familia del paquete sale de ese `Publisher`, así que
-si no casan, no instala. O cambias el `Publisher` del manifiesto por tu CN, o haces un certificado
-con el CN que hay puesto.
+(La comilla invertida al final de una línea quiere decir que la orden sigue en la siguiente.)
+
+Enseña **la huella**, cuarenta letras y números. Apúntala: va en el paso siguiente. No hay que tocar el
+manifiesto: los guiones ponen tu nombre en él, que es lo que exige Windows para aceptar la firma. Tampoco
+hay que instalar el certificado en la consola: en modo desarrollador no lo pide.
+
+⚠ **Firma siempre con el mismo.** La consola distingue una aplicación de otra por el nombre del paquete
+y por quién lo firma: con otro certificado sería una aplicación distinta, sin tus partidas.
+
+## 4. Las bibliotecas y las carpetas
+
+La consola necesita sus propias versiones de las bibliotecas de gráficos y de mando. Ya están hechas, en
+[`worleydl/uwp-dep`](https://github.com/worleydl/uwp-dep), rama **`dawn-dev`** (aquí se usó el commit
+`efa294f`):
+
+> **Dónde se escribe:** en **PowerShell 7** —pulsa la tecla **Windows**, escribe `pwsh` y pulsa
+> **Enter**—, en una ventana **normal**: no hace falta «ejecutar como administrador», desde cualquier
+> carpeta.
 
 ```powershell
-New-SelfSignedCertificate -Type Custom -Subject 'CN=TuNombre' -KeyUsage DigitalSignature `
-  -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3')
+git clone --branch dawn-dev --depth 1 https://github.com/worleydl/uwp-dep.git D:\uwp-dep
 ```
 
-La consola tiene que confiar en él: exporta la parte **pública** (`.cer`, nunca el `.pfx`) e
-instálala en la Xbox con `tools\xbox-portal.ps1 certificado`.
+Y los guiones tienen que saber dónde está cada cosa. Cambia las rutas por las tuyas, y la última línea por
+la huella de tu certificado:
 
-## 3. Compilar
+> **Dónde se escribe:** en **PowerShell 7** —pulsa la tecla **Windows**, escribe `pwsh` y pulsa
+> **Enter**—, en una ventana **normal**: no hace falta «ejecutar como administrador», desde la carpeta
+> de este repositorio.
 
 ```powershell
-tools\compilar.ps1 -Paso todo -Wiicompiled $env:BRAWL_WIICOMPILED -Build D:\brawl-uwp
+Set-ExecutionPolicy -Scope Process Bypass -Force
+$env:BRAWL_WIICOMPILED     = 'D:\brawl\wiicompiled'            # dentro de BrawlRecompiled
+$env:BRAWL_LLVM_MINGW      = 'D:\brawl\toolchain\llvm-mingw'   # dentro de BrawlRecompiled
+$env:BRAWL_UWP_DEP         = 'D:\uwp-dep'                      # la que acabas de bajar
+$env:BRAWL_CERT_THUMBPRINT = 'la huella de tu certificado'
 ```
 
-Los pasos, si los quieres de uno en uno: `overlay`, `parchar`, `compdb`, `compilar`, `enlazar`,
-`semilla`, `empaquetar`.
+⚠ **Esto dura lo que dure abierta la ventana.** Haz el resto en la misma; si la cierras, repite este
+bloque en la nueva. La primera línea deja que esa ventana, y solo esa, ejecute los guiones.
 
-⚠ **`parchar` no es idempotente. Solo se corre sobre un overlay limpio.** La receta trae pares de
-parches en cascada: uno mete un bloque provisional dentro de una función y el siguiente lo
-sustituye por la llamada limpia. Aplicado dos veces, el provisional vuelve a entrar, el bloque
-queda duplicado y sale `expected unqualified-id` — una linkage specification no puede ir dentro de
-una función. El paso `overlay` rehace el árbol con `robocopy /E /IS /IT` justo para que `parchar`
-reciba uno limpio.
+Para comprobarlo, esto dice cómo se va a llamar tu paquete:
 
-La compilación son ~1.250 unidades. El enlace produce un único `SuperSmashBrosBrawl.exe` de unos
-176 MB: al contrario que en PC, el juego va dentro del ejecutable y no en un `engine_usa.dll`.
-
-## 4. Instalar en la consola
+> **Dónde se escribe:** en la misma ventana de **PowerShell 7** que el bloque anterior, en la carpeta de
+> este repositorio.
 
 ```powershell
-tools\desplegar.ps1 -Paso instalar -Host_ <IP> -Build D:\brawl-uwp -Semilla
+tools\paquete.ps1
 ```
 
-**`-Semilla` importa en la primera instalación de esta familia de paquetes.** El primer paquete de
-una familia va a `D:\DevelopmentFiles`, que son unos 5 GB y suele estar lleno, y sale
-«There is not enough space on the disk» aunque la consola parezca vacía. La semilla es un paquete
-mínimo con la misma identidad en la versión 0.1.0.0: registra la familia, y el paquete bueno entra
-después **como actualización**, que se coloca en otro sitio. En las siguientes instalaciones,
-quita `-Semilla`.
+## 5. Los mosaicos
 
-## 5. Subir el disco
+El paquete no se arma sin sus trece imágenes, y aquí no están: las de verdad se hicieron con arte del
+juego, que es de Nintendo. Pon las tuyas en `package\Assets\`: los nombres, las medidas y un guion que saca
+las trece de cuatro, en [`ASSETS.es.md`](ASSETS.es.md).
 
-El juego lee sus datos de `LocalState\GameAssets\DATA`, no de dentro del paquete: son 6,7 GB que
-sobreviven a reinstalarlo.
+## 6. Compilar
+
+> **Dónde se escribe:** en la misma ventana de **PowerShell 7** del paso 4, en la carpeta de este
+> repositorio.
 
 ```powershell
-tools\desplegar.ps1 -Paso disco -Host_ <IP> -Build D:\brawl-uwp -Disco D:\brawl\Disc\DATA
+tools\compilar.ps1 todo -Wiicompiled $env:BRAWL_WIICOMPILED -Build D:\brawl-uwp
 ```
 
-Dos topes duros de la consola, y no son el mismo:
+Copia el árbol, lo parchea, compila 1.253 archivos, los enlaza y deja el paquete firmado en
+`D:\brawl-uwp\build\`. En un PC de 12 núcleos llevó menos de 4 minutos y gastó 6 GB de memoria como mucho;
+si el tuyo se queda corto, `-Jobs 8` compila de ocho en ocho. Tu carpeta de BrawlRecompiled no se modifica.
 
-- **El almacenamiento de desarrollo es una partición fija de ~30 GB** que comparten todos los
-  paquetes de desarrollo. Nada que ver con los 800 GB de juegos. Cuando se llena, el portal
-  contesta «There is not enough space on the disk» a *todo*, hasta a un archivo de 4 KB. Para
-  hacer sitio sin perder partidas: `tools\xbox-vaciar-carpeta.ps1`. **Mira primero la carpeta
-  `Logs` del propio port**: la nuestra tenía 480 MB de volcados por sesión.
-- **El portal no extrae un ZIP de más de ~128 MB**, y aun así responde `OK`. Los lotes se cortan
-  en 100 MB y lo que pase de ahí sube sin extraer.
+Si algo falla a medias, no hay que empezar de cero. Cada paso se puede repetir solo, poniendo su nombre en
+vez de `todo`:
 
-⚠ **La subida se verifica sola al terminar**, con `auditar_disco.ps1`. No te lo saltes. Lo
-aprendimos por las malas: una subida cortada por la partición llena dejó fuera 223 de los 314
-`.brstm` de música, y el juego se instaló, arrancó y se jugó una partida entera **sin música de
-fondo**, sin un solo error en ningún sitio. Si informa de archivos que faltan, libera espacio y
-repite con `-Lista <el informe que ha escrito>`.
+| Paso | Qué hace |
+|---|---|
+| `overlay` | Copia `runtime\`, `aurora-main\` y `projects\` a `D:\brawl-uwp\port` |
+| `parchar` | Aplica los parches a esa copia. Se puede pasar dos veces: lo que ya está no lo toca |
+| `compdb` | Saca la lista de órdenes del compilador de la compilación de PC |
+| `compilar` | Compila, contra las bibliotecas *store* de Windows |
+| `enlazar` | Enlaza un único `SuperSmashBrosBrawl.exe` de unos 177 MB: al contrario que en el PC, el juego va dentro |
+| `empaquetar` | Arma y firma el `.msix` |
 
-## 6. Configurar y lanzar
+Si un archivo no compila, el motivo está en `D:\brawl-uwp\obj\informe.json`.
+
+## 7. Instalar en la consola
+
+> **Dónde se escribe:** en la misma ventana de **PowerShell 7** del paso 4, en la carpeta de este
+> repositorio.
 
 ```powershell
-tools\desplegar.ps1 -Paso config -Host_ <IP> -Build D:\brawl-uwp
-tools\desplegar.ps1 -Paso lanzar -Host_ <IP> -Build D:\brawl-uwp
+tools\desplegar.ps1 -Paso instalar -Host_ 192.168.0.10 -Build D:\brawl-uwp -Semilla
 ```
 
-El `Config.toml` va a `LocalState\WiiCompiled\`. El `dvd_root = "../GameAssets/DATA"` es lo que
-apunta el runtime al disco.
+`192.168.0.10` es la dirección IP de tu consola, la del paso 2.
 
-Lanzar por el portal falla de vez en cuando con `-2147023880` y al segundo intento va; el script
-reintenta. La captura vuelve vacía mientras la pantalla está en transición: también reintenta.
+**`-Semilla` es solo para la primera vez en cada consola.** El primer paquete de una aplicación nueva va a
+una zona de 5 GB que suele estar llena, y la consola contesta «There is not enough space on the disk»
+aunque parezca vacía. La semilla es un paquete diminuto con el mismo nombre: entra primero, y el bueno
+entra después **como actualización**, que se guarda en otro sitio. A partir de ahí, quita `-Semilla`.
 
-## 7. La primera partida: los shaders
+**Para instalar una versión nueva**, sube el `Version` de `package\Package.appxmanifest` antes de armarla:
+la consola rechaza un paquete distinto con el mismo número. Tus partidas se conservan.
 
-La primera vez que aparece cada personaje, escenario y efecto, Aurora traduce su configuración del
-TEV a un shader y Dawn lo compila. Verás bajar los FPS. **Es normal y se cura solo**: cada pipeline
-se guarda en `LocalState\WiiCompiled\Cache\pipeline_cache.db` y se reconstruye en bloque en el
-siguiente arranque.
+## 8. Subir el disco
 
-Para saltarse esa primera partida áspera, arma una semilla con sesiones ya jugadas:
+El juego lee sus datos del almacenamiento de la consola, no de dentro del paquete: son 6,7 GB que se suben
+una vez y se quedan ahí cuando actualizas.
+
+> **Dónde se escribe:** en la misma ventana de **PowerShell 7** del paso 4, en la carpeta de este
+> repositorio.
 
 ```powershell
-python tools\semilla_pipelines.py
+tools\desplegar.ps1 -Paso disco -Host_ 192.168.0.10 -Build D:\brawl-uwp -Disco D:\brawl\Disc\DATA
 ```
 
-Fusiona la caché de la consola con la del PC —son portables entre máquinas— y deja
-`package/initial_pipeline_cache.db`, que `empaquetar_uwp.py` mete dentro del paquete.
+`D:\brawl\Disc\DATA` es el disco que extrajiste para BrawlRecompiled: la carpeta que tiene dentro `sys` y
+`files`. La primera vez puede que el juego se abra en la consola unos segundos y se cierre: es lo que hace
+que la consola cree su carpeta de datos.
 
-⚠ **No uses el `initial_pipeline_cache.db` que trae WiiCompiled.** El CMake lo copia para sus
-cuatro proyectos, pero su contenido es de New Super Mario Bros. Wii: medido aquí, comparte **1
-pipeline de 393** con Brawl. Compilaría 1.155 shaders que este juego no pide, alargando el arranque
-sin quitar ni un tirón.
+**Al terminar se comprueba sola**, archivo por archivo, y tiene que acabar con `DISCO COMPLETO`. No te lo
+saltes: si faltan los de la música, el juego arranca y se juega igual, en silencio, y nada lo avisa.
+
+**Si la subida se corta, o si faltan archivos, da otra vez la misma orden**: solo manda lo que no está. ⚠ No
+subas el disco encima de sí mismo por otro medio. La consola no sobrescribe: deja una segunda copia de cada
+archivo, y el juego, que elige tu partida por el contenido de esa carpeta, empezaría con una vacía (sección
+7 de [`HOW-IT-WORKS.es.md`](HOW-IT-WORKS.es.md)).
+
+Si la consola contesta que no hay espacio, no se refiere al de los juegos: **las aplicaciones en modo
+desarrollador comparten una partición fija de 30 GB**. El guion de abajo hace sitio sin perder partidas.
+Sin `-Ejecutar` solo dice cuánto hay; lo primero que conviene mirar son los registros del propio port, que
+aquí llegaron a 480 MB:
+
+> **Dónde se escribe:** en la misma ventana de **PowerShell 7** del paso 4, en la carpeta de este
+> repositorio.
+
+```powershell
+tools\xbox-vaciar-carpeta.ps1 -Host_ 192.168.0.10 -Ruta '\LocalState\WiiCompiled\Logs'
+```
+
+## 9. Ajustes y arranque
+
+> **Dónde se escribe:** en la misma ventana de **PowerShell 7** del paso 4, en la carpeta de este
+> repositorio.
+
+```powershell
+tools\desplegar.ps1 -Paso config -Host_ 192.168.0.10 -Build D:\brawl-uwp
+tools\desplegar.ps1 -Paso lanzar -Host_ 192.168.0.10 -Build D:\brawl-uwp
+```
+
+La primera sube `package\Config.toml`, con los ajustes: la resolución (1080p), los botones y dónde está el
+disco. ⚠ **Sin ese archivo, el juego se cierra en la pantalla de carga sin decir por qué.** Para cambiar
+algo, edítalo y repite esa orden: en la consola no hay teclado con el que abrir el menú de opciones del
+juego.
+
+La segunda lo arranca y deja una captura en `D:\brawl-uwp\capturas\`. A partir de ahí se abre desde la
+consola, en **Mis juegos y aplicaciones**, como cualquier otro.
+
+**Pulsar la palanca derecha** enseña y esconde el contador de FPS.
+
+## 10. La primera partida: los shaders
+
+La primera vez que aparece cada personaje, escenario o efecto, la consola tiene que preparar cómo
+dibujarlo, y los FPS bajan. **Es normal y se quita solo**: todo lo preparado queda apuntado y se rehace, de
+fondo, la próxima vez que se abre el juego.
+
+Para saltarse ese principio áspero en otra consola, o después de reinstalar, puedes meter en el paquete lo
+que ya has jugado:
+
+> **Dónde se escribe:** en la misma ventana de **PowerShell 7** del paso 4, en la carpeta de este
+> repositorio.
+
+```powershell
+py -3 tools\semilla_pipelines.py --consola=192.168.0.10
+```
+
+Deja `package\initial_pipeline_cache.db`; sube la versión y vuelve a empaquetar (`empaquetar`).
+
+⚠ **No uses el `initial_pipeline_cache.db` que trae WiiCompiled.** Es de New Super Mario Bros. Wii: de los
+393 que generó una partida de Brawl, comparte **uno**.
+
+## 11. Si alguna vez se para del todo
+
+No debería. Hasta el paquete 0.1.0.6 el juego podía congelarse al hacer una captura de pantalla en plena
+partida, y la 0.1.0.7 lo arregla (sección 10 de [`HOW-IT-WORKS.es.md`](HOW-IT-WORKS.es.md)). Si se vuelve a
+parar, el propio port escribe a qué estaba esperando cada parte del programa. **Antes de volver a abrir el
+juego**, que lo borra, espera diez segundos y bájalo:
+
+> **Dónde se escribe:** en la misma ventana de **PowerShell 7** del paso 4, en la carpeta de este
+> repositorio.
+
+```powershell
+$p = tools\paquete.ps1
+tools\xbox-portal.ps1 descargar -Host_ 192.168.0.10 -Pfn $p.Pfn -Ruta '\LocalState\WiiCompiled\Logs' -Nombre uwp-console.txt
+py -3 tools\pilas.py uwp-console.txt "D:\brawl-uwp\build\SuperSmashBrosBrawl-$($p.Version).map"
+```
+
+Lo que salga merece una issue.

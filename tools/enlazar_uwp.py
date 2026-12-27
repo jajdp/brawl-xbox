@@ -1,10 +1,11 @@
-"""Fase 1: enlaza los objetos compilados por compile_check.py (modo --overlay) en un
-SuperSmashBrosBrawl.exe para UWP/Xbox (AppContainer) con el lld de llvm-mingw en modo link.
+"""Enlaza los objetos compilados por compile_check.py en un SuperSmashBrosBrawl.exe para UWP/Xbox
+(AppContainer), con el lld de llvm-mingw en modo link. Al lado deja el mapa de direcciones (.map),
+que es lo que permite leer las pilas de un parón (pilas.py).
 Brawl trae un solo producto, asi que --excluir= no hace falta aqui.
 
 Uso:  python enlazar_uwp.py <obj_runtime> <obj_deps> <salida.exe> [--excluir=a,b,c]
 Hay que lanzarlo con el entorno «store» de Visual Studio (LIB apuntando a las bibliotecas
-de la tienda): ver lanzar.cmd / enlazar.cmd.
+de la tienda): ver enlazar.cmd.
 
 `--excluir=` aparta los objetos cuyo nombre contenga alguno de esos textos. Esta para el
 caso de un arbol que compile DOS productos a la vez en la misma carpeta de objetos —un
@@ -19,14 +20,17 @@ import sys
 import time
 from pathlib import Path
 
+# Con la salida a un archivo, Windows usa su página de códigos y un simple aviso con «⚠» corta el guion.
+for _salida in (sys.stdout, sys.stderr):
+    _salida.reconfigure(encoding="utf-8", errors="replace")
+
 # --- Configuracion del entorno ------------------------------------------------------------
 # Las rutas del arbol de trabajo NO van aqui escritas: cada quien tiene la suya. Se leen de
-# variables de entorno, que se ponen una vez por sesion (ver README).
-import os as _os
+# variables de entorno, que se ponen una vez por sesion (docs/INSTALL.md, §4).
 
 
 def _ruta(variable: str, para_que: str) -> Path:
-    valor = _os.environ.get(variable)
+    valor = os.environ.get(variable)
     if not valor:
         raise SystemExit(
             f"Falta la variable de entorno {variable} ({para_que}).\n"
@@ -126,7 +130,9 @@ def main() -> int:
     cmd = [str(LLD), "-flavor", "link", "/nologo", "/machine:x64", "/subsystem:windows,10.0", "/appcontainer",
            "/dynamicbase", "/nxcompat", "/largeaddressaware", "/opt:ref", "/opt:icf",
            "/nodefaultlib:libcmt", "/nodefaultlib:libcpmt", "/nodefaultlib:libvcruntime", "/nodefaultlib:libucrt",
-           f"/libpath:{UWP_DEP / 'lib'}", f"/out:{salida}", f"@{rsp}"]
+           f"/libpath:{UWP_DEP / 'lib'}", f"/out:{salida}",
+           # El mapa de direcciones: sin él no se pueden leer las pilas que escribe el vigilante.
+           f"/map:{salida.with_suffix('.map')}", f"@{rsp}"]
     t0 = time.time()
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     err = p.stderr + p.stdout

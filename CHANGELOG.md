@@ -2,6 +2,61 @@
 
 All notable changes to this recipe. Dates are `YYYY-MM-DD`.
 
+## [1.1.0] — 2026-12-26
+
+### Fixed
+
+- **Taking a screenshot during a match could freeze the game for good.** Two threads ended up waiting
+  for each other, one inside Aurora and one inside Dawn. Two lines, in `efb_ram_copy.cpp` and
+  `depth_peek.cpp`. Without the fix the game stopped after three or four screenshots; with it, 83
+  during matches and 11 on the results screen, on two consoles, and it never stopped. The whole
+  story is in section 10 of `docs/HOW-IT-WORKS.md`.
+
+- **The guide could not be followed to the end by anyone else.** It is now followed from an empty
+  folder before publishing, with its own commands. What was in the way:
+  - `compilar.ps1` looked for the entry point, for `ninja.exe` and for the seed's source in folders
+    where they are not, and went on without saying so;
+  - `desplegar.ps1` looked for the package in a folder where it was not left, and with the name that
+    only the author's certificate gives; the console's C++ library was never sent;
+  - the manifest carried the author's identity instead of `CHANGE-ME`;
+  - `generar_assets.py` read its images from a folder outside this repository;
+  - Visual Studio, the Windows SDK and Python had to be one exact edition, at one exact path;
+  - building BrawlRecompiled's translator stops with `NU1903`, and the guide did not say how to get
+    past it;
+  - the game's data folder does not exist on the console until the game has been opened once. Until then
+    the portal says `OK` to every new folder and creates none, and the disc upload stopped at its first
+    batch. The script now checks, and opens the game for a moment if it has to;
+  - a file too big for a batch was rejected if its folder was not on the console yet;
+  - a script stopped at its first `⚠` when its output went to a file.
+
+- **Uploading the disc twice left two copies of every file, and the save seemed lost.** The portal does
+  not overwrite, and the game picks the save by the contents of that folder. The upload now sends only
+  what is missing, so one that was cut short is resumed with the same command; repeated copies are found
+  and removed; and the two `dummy*.dat` are checked like the rest, because they count too.
+
+- **The portal's limit for a ZIP is not 128 MB**, as the documentation said. It is not fixed: 150 MB
+  failed one day, 360 MB went in on another. Batches are still 100 MB.
+
+- `package/Config.toml` explained an option with a scene from another game.
+
+### Added
+
+- **Tested on an Xbox Series S** as well, with the frame rate of each console in the README.
+- **Clicking the right stick** shows and hides the frame rate counter.
+- **If the game ever stops, it writes down what every thread was waiting for.** `tools/pilas.py` turns
+  that into function names.
+- `tools/paquete.ps1` works out the package's name, family and publisher from your certificate, so the
+  manifest does not have to be edited by hand.
+- `tools/entorno.cmd` finds Visual Studio 2022, whichever edition it is.
+
+### Changed
+
+- **57 patches over 23 files**: 48 in WiiCompiled's runtime and 9 in Aurora.
+- `parchar_uwp.py` can be run twice on the same tree: what is already there is left alone.
+- `compilar.ps1` stops at the first step that fails.
+- The guide says, before every block of commands, which program to type it in, how to open it and
+  from which folder.
+
 ## [1.0.2] — 2026-11-03
 
 ### Fixed

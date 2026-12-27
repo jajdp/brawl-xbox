@@ -1,27 +1,26 @@
-# Super Smash Bros. Brawl (WiiCompiled) — configuración para la Xbox Series X (UWP).
+# Super Smash Bros. Brawl (WiiCompiled) — ajustes para la Xbox (UWP).
 #
-# Va en LocalState\WiiCompiled\Config.toml del paquete. Las rutas relativas se resuelven
-# respecto a esta carpeta, así que ../GameAssets/DATA = LocalState\GameAssets\DATA.
+# Va en \LocalState\WiiCompiled\Config.toml del paquete, y lo sube tools\desplegar.ps1 -Paso config.
+# Las rutas relativas parten de esa carpeta: ../GameAssets/DATA es \LocalState\GameAssets\DATA.
 #
-# ⚠ Sin este archivo la app arranca, pinta el splash de UWP y se cierra sin escribir ni un
-# registro. Despista mucho, porque parece un fallo del paquete y es un archivo que falta.
+# ⚠ Sin este archivo la app enseña la pantalla de carga y se cierra sin escribir ni un registro.
+# Despista mucho, porque parece un fallo del paquete y es un archivo que falta.
 
 [paths]
 dvd_root = "../GameAssets/DATA"
 
 [video]
-# 480 x resolution_multiplier: 2.25 = 1080p, 3 = 1440p, 4.5 = 4K, 0 = resolución de pantalla.
-# Se empieza por 1080p a propósito: Brawl mueve bastante y la primera prueba en la consola
-# interesa que vaya sobrada. Si va holgado, subir a 3 o a 0.
+# 480 x resolution_multiplier: 2.25 = 1080p, 3 = 1440p, 4.5 = 4K, 0 = la de la pantalla.
+# Todo lo medido en las dos consolas es a 1080p.
 resolution_multiplier = 2.25
 widescreen = true
 aspect_mode = 1
 vsync = true
 display_mode = "borderless"
 graphics_api = "auto"
+# El contador de FPS, al arrancar. Jugando se enseña y se esconde pulsando la palanca derecha.
 show_fps = true
-# Interpolación apagada: en el PC es la que provoca el parpadeo de la cinemática de Lakitu
-# (issue abierto en el repo del juego), y en consola no hace falta.
+# Fotogramas intermedios inventados (120, 180 o 240). El juego va a 60. En la consola no se ha probado.
 frame_interpolation_fps = 0
 
 [audio]
@@ -37,10 +36,8 @@ enabled = false
 
 # Mando de GameCube emulado con el mando de Xbox. Los nombres son los genéricos de SDL
 # (south = A, east = B, west = X, north = Y), que es lo que espera este runtime.
-#
-# ⚠ Pendiente de probar con el mando en la consola: este mapeo es el de partida, no el validado.
-# Se ajusta desde la barra de ajustes del propio juego (F10 en PC; en consola, el menú del
-# runtime) o editando este archivo.
+# Para cambiar un botón, edita este archivo y vuelve a subirlo: el menú de opciones del juego se
+# abre con la tecla F10, y no con el mando.
 [controller]
 a = "south"
 b = "east"

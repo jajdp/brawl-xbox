@@ -1,35 +1,44 @@
-"""Fase 0 del lane Xbox de Super Smash Bros. Brawl: compile-check del árbol de Wiicompiled
-con el ABI de MSVC (--target=x86_64-pc-windows-msvc) y las cabeceras de Windows en
-modo UWP (WINAPI_FAMILY_APP), usando el clang 22 de llvm-mingw como compilador.
+"""Compila el árbol de WiiCompiled para UWP: con el ABI de MSVC (--target=x86_64-pc-windows-msvc) y las
+cabeceras de Windows en modo tienda (WINAPI_FAMILY_APP), usando el clang de llvm-mingw.
 
-Toma las órdenes reales de la base de compilación mingw (compile_commands.json que
-sale de `ninja -t compdb` en wiicompiled\\native-build), sustituye el
-compilador y el target, quita lo que es exclusivo de esa base (PCH, dependencias .d)
-y compila cada unidad por separado a un objeto en una carpeta temporal.
+Toma las órdenes reales de la compilación de PC (el compile_commands.json que sale de
+`ninja -t compdb` en wiicompiled\\native-build), sustituye el compilador y el target, quita lo
+que es exclusivo de esa compilación (PCH, dependencias .d) y compila cada unidad por separado a un
+objeto en <carpeta_salida>. Ahí deja también informe.json, con el error de cada una que falle.
 
 Hay que lanzarlo desde un entorno con INCLUDE y LIB del toolchain «store» de
 Visual Studio (vcvarsall.bat x64 store): ver lanzar.cmd.
 
-Uso:  python compile_check.py <compdb.json> <carpeta_salida> [--jobs N] [--solo runtime,generated,aurora]
+Uso:  python compile_check.py <compdb.json> <carpeta_salida> [--jobs N] [--overlay=<carpeta port>]
+                              [--solo=runtime,aurora,generated,third_party,deps]
+                              [--archivos=vi.cpp,aurora.cpp]
+
+`--archivos=` recompila solo los que se llamen así (para probar un cambio en segundos). Ojo: no
+mira dependencias, así que tras tocar una cabecera hay que recompilar el grupo entero.
 """
 import collections
 import concurrent.futures
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
+# Con la salida a un archivo, Windows usa su página de códigos y un simple aviso con «⚠» corta el guion.
+for _salida in (sys.stdout, sys.stderr):
+    _salida.reconfigure(encoding="utf-8", errors="replace")
+
 # --- Configuracion del entorno ------------------------------------------------------------
 # Las rutas del arbol de trabajo NO van aqui escritas: cada quien tiene la suya. Se leen de
-# variables de entorno, que se ponen una vez por sesion (ver README).
-import os as _os
+# variables de entorno, que se ponen una vez por sesion (docs/INSTALL.md, §4).
 
 
 def _ruta(variable: str, para_que: str) -> Path:
-    valor = _os.environ.get(variable)
+    valor = os.environ.get(variable)
     if not valor:
         raise SystemExit(
             f"Falta la variable de entorno {variable} ({para_que}).\n"
@@ -61,7 +70,7 @@ QUITAR = {"-MD", "-c", "-Winvalid-pch", "-pipe"}
 
 UWP_DEP_INCLUDE = _ruta("BRAWL_UWP_DEP", "worleydl/uwp-dep, rama dawn-dev") / "x64" / "include"
 # Cabeceras puente propias de este port (hoy solo el unistd.h para zlib).
-COMPAT_INCLUDE = Path(__file__).resolve().parent.parent / "compat"
+COMPAT_INCLUDE = Path(__file__).resolve().parent.parent / "src" / "compat"
 COPIAS_PCH = {}
 
 
@@ -69,7 +78,8 @@ def copia_sin_pch(ruta: str) -> str:
     """Copia la cabecera del PCH a la carpeta temporal (sin el .pch al lado)."""
     if ruta in COPIAS_PCH:
         return COPIAS_PCH[ruta]
-    destino = Path(os.environ.get("TEMP", ".")) / "fase0-pch" / (str(abs(hash(ruta))) + "_" + Path(ruta).name)
+    propio = hashlib.md5(ruta.encode()).hexdigest()[:12] + "_" + Path(ruta).name
+    destino = Path(tempfile.gettempdir()) / "brawl-uwp-pch" / propio
     destino.parent.mkdir(parents=True, exist_ok=True)
     contenido = Path(ruta).read_text(encoding="utf-8", errors="replace")
     # La cabecera del PCH incluye por ruta ABSOLUTA las cabeceras de la base mingw: con el
@@ -160,7 +170,7 @@ def expandir_unity(entrada, flags):
     return trabajos
 
 
-BUILDWORKSPACE = str(_ruta("BRAWL_WIICOMPILED", "el arbol de WiiCompiled")).replace("\\", "/")
+BUILDWORKSPACE = ""  # la carpeta wiicompiled del árbol de PC: sale de la propia lista de órdenes
 OVERLAY = None  # carpeta con copias parcheadas de runtime/, aurora-main/ y projects/ (opción --overlay=)
 
 
@@ -170,7 +180,7 @@ def con_overlay(texto: str) -> str:
         return texto
     t = texto.replace("\\", "/")
     for sub in ("runtime", "aurora-main", "projects"):
-        t = t.replace(f"{BUILDWORKSPACE}/{sub}", f"{OVERLAY}/{sub}")
+        t = re.sub(re.escape(f"{BUILDWORKSPACE}/{sub}"), lambda _: f"{OVERLAY}/{sub}", t, flags=re.I)
     return t
 
 
@@ -192,7 +202,7 @@ def compilar(job, salida: Path):
         extra_archivo += ["-DSQLITE_OS_WINRT=1", "-DSQLITE_WIN32_FILEMAPPING_API=1"]
     # zlib: el zconf.h que CMake genero con llvm-mingw deja Z_HAVE_UNISTD_H activo y hace
     # #include <unistd.h>, que con el ABI de MSVC no existe. Se le pone delante el puente de
-    # xbox/compat, que reexporta io.h (read/write/close/lseek, lo unico que zlib usa de POSIX).
+    # src/compat, que reexporta io.h (read/write/close/lseek, lo unico que zlib usa de POSIX).
     if "/dependencies/zlib/" in fuente.replace("\\", "/").lower():
         extra_archivo += ["-I" + str(COMPAT_INCLUDE)]
     cmd = [str(CLANG)]
@@ -254,7 +264,9 @@ def main():
             EXTRA.append("-DMKW_UWP=1")
             EXTRA.append("-DAURORA_WINDOWS_STORE=1")
     salida.mkdir(parents=True, exist_ok=True)
-    entradas = json.load(open(compdb, encoding="utf-8"))
+    entradas = [e for e in json.load(open(compdb, encoding="utf-8-sig")) if e["command"]]
+    global BUILDWORKSPACE
+    BUILDWORKSPACE = str(Path(entradas[0]["directory"]).parent).replace("\\", "/")
 
     trabajos = []
     for e in entradas:
@@ -298,6 +310,13 @@ def main():
             if fuente.replace("\\", "/").endswith("runtime/src/main.cpp"):
                 trabajos.append((f"{BUILDWORKSPACE}/runtime/src/uwp_main.cpp", fl))
                 break
+    nombres = [x for a in sys.argv[1:] if a.startswith("--archivos=") for x in a.split("=", 1)[1].split(",") if x]
+    if nombres:
+        trabajos = [t for t in trabajos if t[0].replace("\\", "/").rsplit("/", 1)[-1] in nombres]
+        faltan = set(nombres) - {t[0].replace("\\", "/").rsplit("/", 1)[-1] for t in trabajos}
+        if faltan:
+            print("no están en la base de compilación: " + ", ".join(sorted(faltan)))
+            return 2
     print(f"unidades a compilar: {len(trabajos)}  (jobs={jobs_n})")
     por_grupo = collections.Counter(grupo(t[0]) for t in trabajos)
     print("  " + "  ".join(f"{k}={v}" for k, v in por_grupo.items()))
@@ -342,10 +361,11 @@ def main():
     for g, s in resumen.items():
         print(f"  {g:12s} total={s['total']:4d}  ok={s['ok']:4d}  fail={s['fail']:4d}")
     print(f"  duración {informe['duracion_s']} s")
-    print("=== errores más frecuentes ===")
-    for h in informe["histograma_errores"][:25]:
-        print(f"  {h['veces']:4d}  {h['mensaje']}   [{h['ejemplo']}]")
-    return 0
+    if informe["histograma_errores"]:
+        print("=== errores más frecuentes ===")
+        for h in informe["histograma_errores"][:25]:
+            print(f"  {h['veces']:4d}  {h['mensaje']}   [{h['ejemplo']}]")
+    return 1 if any(r["rc"] for r in resultados) else 0
 
 
 if __name__ == "__main__":

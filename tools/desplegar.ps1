@@ -1,101 +1,140 @@
 ﻿<#
 .SYNOPSIS
-  Instala el port de Brawl en la Xbox Series X, sube lo que necesita y lo lanza.
+  Instala el port de Brawl en una Xbox en modo desarrollador, sube lo que necesita y lo lanza.
 
 .DESCRIPTION
-  Pasos (todos opcionales por parametro):
+  Pasos:
 
-    instalar   sube el .msix y lo despliega por el Device Portal
-    config     copia el Config.toml a \LocalState\WiiCompiled
-    disco      sube el disco extraido a \LocalState\GameAssets\DATA (por lotes y en ZIP)
-    lanzar     arranca el juego y deja una captura en xbox\capturas
-    todo       los cuatro, en ese orden
+    instalar   sube el .msix y lo instala por el Device Portal
+    config     copia package\Config.toml a \LocalState\WiiCompiled (sustituye al que haya)
+    disco      sube el disco extraído a \LocalState\GameAssets\DATA, por lotes, y comprueba que llegó
+    lanzar     arranca el juego y deja una captura en <Build>\capturas
+    todo       los cuatro, en ese orden; si la consola ya tiene un Config.toml, lo respeta
 
-  ⚠ TRES cosas que ya costaron caro y estan resueltas aqui:
+  ⚠ CUATRO cosas que cuestan caro y están resueltas aquí:
 
-  1. **La PRIMERA instalacion de la familia** va a D:\DevelopmentFiles (5 GB casi llenos) y falla
-     con «There is not enough space on the disk». Hay que instalar antes la semilla
-     (`fase0\semilla.ps1`) y el paquete completo encima, como actualizacion. -Semilla lo hace.
+  1. **La PRIMERA instalación de la familia** va a D:\DevelopmentFiles (5 GB casi llenos) y falla
+     con «There is not enough space on the disk». Con -Semilla se instala antes un paquete mínimo
+     (tools\semilla.ps1) y el completo entra encima, como actualización.
 
-  2. **El espacio de desarrollo son 30 GB FIJOS** para todos los ports juntos (medido desde
-     dentro: «libre 0 MiB de 30719 MiB»), y no tiene nada que ver con los 802 GB del
-     almacenamiento de juegos. El disco de Brawl son 6,7 GB: hay que tener sitio ANTES.
-     Para hacerlo: `tools\xbox-vaciar-carpeta.ps1` sobre el GameAssets de una app de
-     desarrollo que no se este usando.
+  2. **El espacio de desarrollo son 30 GB FIJOS** para todos los paquetes juntos, y no tiene nada que
+     ver con el almacenamiento de juegos. El disco de Brawl son 6,7 GB: hay que tener sitio ANTES.
+     Para hacerlo: tools\xbox-vaciar-carpeta.ps1.
 
   3. **Lanzar por el portal falla a veces** con -2147023880 y al segundo intento va. Se reintenta.
 
+  4. **Recién instalado, el juego puede no tener todavía su carpeta de datos** (LocalState): la consola
+     la crea al abrirlo por primera vez. Hasta entonces el portal contesta OK al crear carpetas, no crea
+     ninguna, y toda subida falla con «The system cannot find the path specified». Antes de subir nada se
+     comprueba y, si hace falta, se abre el juego unos segundos.
+
 .EXAMPLE
-  pwsh -File desplegar.ps1 -Paso todo -Semilla
-  pwsh -File desplegar.ps1 -Paso lanzar
+  tools\desplegar.ps1 -Paso todo -Host_ 192.168.0.10 -Build D:\brawl-uwp -Disco D:\brawl\Disc\DATA -Semilla
+  tools\desplegar.ps1 -Paso lanzar -Host_ 192.168.0.10 -Build D:\brawl-uwp
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('instalar', 'config', 'disco', 'lanzar', 'todo')]
     [string]$Paso = 'todo',
+    # La IP de la consola, sin puerto.
     [Parameter(Mandatory = $true)][string]$Host_,
-    # Carpeta de trabajo del port, la misma que se le dio a compilar.ps1: de ahi sale el .msix.
+    # Carpeta de trabajo del port, la misma que se le dio a compilar.ps1: de ahí sale el .msix.
     [Parameter(Mandatory = $true)][string]$Build,
-    # El disco extraido con el que se construyo (su carpeta DATA), para el paso 'disco'.
+    # El disco extraído con el que se construyó (su carpeta DATA), para el paso 'disco'.
     [string]$Disco,
-    [string]$Version = '0.1.0.3',
-    [switch]$Semilla
+    # Solo en la primera instalación en esa consola.
+    [switch]$Semilla,
+    # La biblioteca de C++ que exige el manifiesto. Viene con Visual Studio.
+    [string]$VCLibs = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs\14.0\Appx\Retail\x64\Microsoft.VCLibs.x64.14.00.appx"
 )
 $ErrorActionPreference = 'Stop'
 
-$xbox = $PSScriptRoot
-$fase0 = $PSScriptRoot        # en el repositorio publicado todo vive junto, en tools\
-$capturas = Join-Path $xbox 'capturas'
+if ($Paso -in 'disco', 'todo' -and -not $Disco) { throw "el paso '$Paso' necesita -Disco <carpeta DATA del disco extraído>" }
+$paquete = & (Join-Path $PSScriptRoot 'paquete.ps1')
+$msix = Join-Path $Build "build\$($paquete.Nombre)_$($paquete.Version)_x64.msix"
 $portal = Join-Path $PSScriptRoot 'xbox-portal.ps1'
-$msix = Join-Path $Build "WiiCompiled-SuperSmashBrosBrawl_${Version}_x64.msix"
-$pfn = "WiiCompiled-SuperSmashBrosBrawl_${Version}_x64__mk2h16as9zg4e"
-$appid = 'WiiCompiled-SuperSmashBrosBrawl_mk2h16as9zg4e!App'
 
 function Portal { pwsh -NoProfile -File $portal @args }
 
-function Paso-Instalar {
-    if ($Semilla) {
-        "== semilla (primera instalacion en esta consola)"
-        pwsh -NoProfile -File (Join-Path $fase0 'semilla.ps1') | Select-Object -Last 1
-        Portal instalar -Host_ $Host_ -Paquete (Join-Path $Build 'semilla\WiiCompiled-SuperSmashBrosBrawl_0.1.0.0_x64-semilla.msix') |
-            Select-Object -Last 1
-    }
-    "== instalar $Version"
-    $r = Portal instalar -Host_ $Host_ -Paquete $msix
+function Instalar-Paquete([string]$ruta) {
+    if (-not (Test-Path -LiteralPath $ruta)) { throw "no existe $ruta" }
+    $dependencias = @()
+    if (Test-Path -LiteralPath $VCLibs) { $dependencias = '-Dependencias', $VCLibs }
+    else { Write-Warning "no encuentro ${VCLibs}: si la consola no tiene ya esa biblioteca, la instalación fallará" }
+    $r = Portal instalar -Host_ $Host_ -Paquete $ruta @dependencias
     $r | Select-Object -Last 1
     # El portal informa del resultado DENTRO de la respuesta: hay que leerlo, no fiarse del POST.
-    if (($r -join ' ') -notmatch '"Success"\s*:\s*true') { throw 'la instalacion no termino bien' }
+    if (($r -join ' ') -notmatch '"Success"\s*:\s*true') { throw 'la instalación no terminó bien' }
 }
 
-function Paso-Config {
-    "== Config.toml a \LocalState\WiiCompiled"
-    Portal carpeta -Host_ $Host_ -Pfn $pfn -Ruta '\LocalState' -Nombre 'WiiCompiled' | Out-Null
-    Portal subir -Host_ $Host_ -Pfn $pfn -Ruta '\LocalState\WiiCompiled' `
-        -Archivo (Join-Path (Split-Path $xbox -Parent) 'package\Config.toml') | Select-Object -Last 1
+function Paso-Instalar {
+    if ($Semilla) {
+        '== semilla (primera instalación en esta consola)'
+        & (Join-Path $PSScriptRoot 'semilla.ps1') -Build $Build
+        Instalar-Paquete (Join-Path $Build "semilla\$($paquete.Nombre)_0.1.0.0_x64-semilla.msix")
+    }
+    "== instalar $($paquete.Version)"
+    Instalar-Paquete $msix
+}
+
+# Crea una carpeta dentro de LocalState y MIRA que esté: si la consola aún no ha creado LocalState, el
+# portal contesta OK igual. En ese caso se abre el juego un momento, que es lo que hace que la cree.
+function Asegurar-Carpeta([string]$nombre) {
+    foreach ($i in 1..3) {
+        Portal carpeta -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState' -Nombre $nombre | Out-Null
+        if ((Portal listar -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState') -match "\b$nombre\b") { return }
+        if ($i -eq 3) { throw 'la consola no crea la carpeta de datos del juego: ábrelo una vez con el mando y repite este paso' }
+        '   la consola todavía no ha creado la carpeta de datos del juego: se abre un momento y se cierra'
+        Portal lanzar -Host_ $Host_ -Pfn $paquete.Pfn -AppId $paquete.AppId | Out-Null
+        Start-Sleep -Seconds 10
+        Portal parar -Host_ $Host_ -Pfn $paquete.Pfn -AppId $paquete.AppId | Out-Null
+        Start-Sleep -Seconds 3
+        # Sin disco, el juego se cierra solo y deja un volcado de memoria de 152 MB: no sirve de nada.
+        & (Join-Path $PSScriptRoot 'xbox-vaciar-carpeta.ps1') -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState\WiiCompiled\Logs' -Ejecutar | Out-Null
+    }
+}
+
+function Paso-Config([switch]$Respetar) {
+    '== Config.toml a \LocalState\WiiCompiled'
+    Asegurar-Carpeta 'WiiCompiled'
+    $hay = (Portal listar -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState\WiiCompiled') -match '\bConfig\.toml\b'
+    if ($hay -and $Respetar) { '   ya hay uno en la consola: se queda como está'; return }
+    # El portal no sobrescribe: subir uno que ya existe crea Config_0.toml, y el juego no lo lee.
+    if ($hay) { Portal borrar -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState\WiiCompiled' -Nombre 'Config.toml' | Out-Null }
+    $r = Portal subir -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState\WiiCompiled' `
+        -Archivo (Join-Path (Split-Path $PSScriptRoot -Parent) 'package\Config.toml')
+    if (($r -join ' ') -notmatch '->\s*OK') { throw "el portal no aceptó el Config.toml: $r" }
+    '   listo'
 }
 
 function Paso-Disco {
-    "== disco extraido a \LocalState\GameAssets\DATA (6,7 GB)"
-    Portal carpeta -Host_ $Host_ -Pfn $pfn -Ruta '\LocalState' -Nombre 'GameAssets' | Out-Null
-    Portal carpeta -Host_ $Host_ -Pfn $pfn -Ruta '\LocalState\GameAssets' -Nombre 'DATA' | Out-Null
-    if (-not $Disco) { throw 'el paso "disco" necesita -Disco <carpeta DATA del disco extraido>' }
-    pwsh -NoProfile -File (Join-Path $fase0 'subir_disco.ps1') -Host_ $Host_ -Pfn $pfn -Origen $Disco
+    '== disco extraído a \LocalState\GameAssets\DATA'
+    Asegurar-Carpeta 'GameAssets'
+    Portal carpeta -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState\GameAssets' -Nombre 'DATA' | Out-Null
+    pwsh -NoProfile -File (Join-Path $PSScriptRoot 'subir_disco.ps1') -Host_ $Host_ -Pfn $paquete.Pfn -Origen $Disco
+    if ($LASTEXITCODE) { throw 'el disco no quedó completo: mira arriba qué falta' }
 }
 
 function Paso-Lanzar {
-    "== lanzar"
+    '== lanzar'
     foreach ($i in 1..3) {
-        $r = Portal lanzar -Host_ $Host_ -Pfn $pfn -AppId $appid | Select-Object -Last 1
-        if ($r -notmatch 'BadRequest') { "   lanzado (intento $i)"; break }
-        "   intento $i rechazado (-2147023880), se reintenta"
+        $r = (Portal lanzar -Host_ $Host_ -Pfn $paquete.Pfn -AppId $paquete.AppId) -join ' '
+        if ($r -match '->\s*OK') { "   lanzado (intento $i)"; break }
+        if ($i -eq 3) { throw "no se pudo lanzar: $r" }
+        "   intento $i rechazado, se reintenta"
+        Start-Sleep -Seconds 2
     }
+    $capturas = Join-Path $Build 'capturas'
     New-Item -ItemType Directory -Force -Path $capturas | Out-Null
+    '   esperando 40 s para la captura'
     Start-Sleep -Seconds 40
-    $salida = Join-Path $capturas ("despliegue-{0}.png" -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
-    # La captura vuelve vacia mientras la pantalla esta en transicion: se reintenta.
+    $salida = Join-Path $capturas ('despliegue-{0}.png' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    # La captura vuelve vacía mientras la pantalla está en transición: se reintenta.
     foreach ($i in 1..3) {
-        try { Portal captura -Host_ $Host_ -Salida $salida | Select-Object -Last 1; break }
-        catch { "   captura vacia (intento $i), se reintenta" ; Start-Sleep -Seconds 5 }
+        Portal captura -Host_ $Host_ -Salida $salida | Select-Object -Last 1
+        if ((Test-Path -LiteralPath $salida) -and (Get-Item -LiteralPath $salida).Length) { return }
+        "   captura vacía (intento $i)"
+        Start-Sleep -Seconds 5
     }
 }
 
@@ -104,5 +143,5 @@ switch ($Paso) {
     'config' { Paso-Config }
     'disco' { Paso-Disco }
     'lanzar' { Paso-Lanzar }
-    'todo' { Paso-Instalar; Paso-Config; Paso-Disco; Paso-Lanzar }
+    'todo' { Paso-Instalar; Paso-Config -Respetar; Paso-Disco; Paso-Lanzar }
 }

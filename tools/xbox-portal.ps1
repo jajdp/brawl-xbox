@@ -1,26 +1,27 @@
 ﻿<#
 .SYNOPSIS
-  Envoltorio del Device Portal de la Xbox Series X (Dev Mode) para el lane Xbox de
-  Recompilaciones: instalar paquetes, subir archivos a LocalState, lanzar, capturar.
+  Cliente del Device Portal de una Xbox en modo desarrollador: instalar paquetes, subir y bajar
+  archivos de LocalState, lanzar, capturar.
 
 .DESCRIPTION
-  Mismo patrón que el lane Xbox de Decompilaciones (técnico de Ocarina of Time §4.4/§13.5):
-  autenticación Basic con las credenciales del portal y token CSRF leído a mano del Set-Cookie (PowerShell no lo
-  guarda porque el host es una IP), enviado como cabecera X-CSRF-Token y como cookie.
-  Hay que correrlo con pwsh 7 (HttpClient con DangerousAcceptAnyServerCertificateValidator).
+  Autenticación Basic con las credenciales del portal, y token CSRF leído a mano del Set-Cookie
+  (PowerShell no lo guarda porque el host es una IP), enviado como cabecera X-CSRF-Token y como cookie.
+  Hay que correrlo con PowerShell 7 (pwsh).
+
+  El -Pfn y el -AppId de tu paquete los dice tools\paquete.ps1.
 
 .EXAMPLE
-  pwsh -File xbox-portal.ps1 paquetes
-  pwsh -File xbox-portal.ps1 instalar -Paquete x.msix -Dependencias a.appx -Certificado x.cer
-  pwsh -File xbox-portal.ps1 certificado -Certificado x.cer
-  pwsh -File xbox-portal.ps1 lanzar -Pfn 'Familia_1.0.0.0_x64__hash' -AppId 'Familia_hash!App'
-  pwsh -File xbox-portal.ps1 subir -Pfn ... -Ruta '\LocalState\WiiCompiled' -Archivo Config.toml
-  pwsh -File xbox-portal.ps1 subir -Pfn ... -Ruta '\LocalState' -Archivo DATA.zip -Extraer
-  pwsh -File xbox-portal.ps1 listar -Pfn ... -Ruta '\LocalState'
-  pwsh -File xbox-portal.ps1 carpeta -Pfn ... -Ruta '\LocalState' -Nombre GameAssets
-  pwsh -File xbox-portal.ps1 captura -Salida cap.png
-  pwsh -File xbox-portal.ps1 procesos
-  pwsh -File xbox-portal.ps1 parar -Pfn ... -AppId ...
+  tools\xbox-portal.ps1 paquetes -Host_ 192.168.0.10
+  tools\xbox-portal.ps1 instalar -Host_ 192.168.0.10 -Paquete x.msix -Dependencias a.appx
+  tools\xbox-portal.ps1 lanzar -Host_ 192.168.0.10 -Pfn 'Familia_1.0.0.0_x64__hash' -AppId 'Familia_hash!App'
+  tools\xbox-portal.ps1 parar -Host_ 192.168.0.10 -Pfn ... -AppId ...
+  tools\xbox-portal.ps1 listar -Host_ 192.168.0.10 -Pfn ... -Ruta '\LocalState'
+  tools\xbox-portal.ps1 carpeta -Host_ 192.168.0.10 -Pfn ... -Ruta '\LocalState' -Nombre GameAssets
+  tools\xbox-portal.ps1 subir -Host_ 192.168.0.10 -Pfn ... -Ruta '\LocalState\WiiCompiled' -Archivo Config.toml
+  tools\xbox-portal.ps1 subir -Host_ 192.168.0.10 -Pfn ... -Ruta '\LocalState' -Archivo DATA.zip -Extraer
+  tools\xbox-portal.ps1 descargar -Host_ 192.168.0.10 -Pfn ... -Ruta '\LocalState\WiiCompiled\Logs' -Nombre uwp-console.txt
+  tools\xbox-portal.ps1 captura -Host_ 192.168.0.10 -Salida cap.png
+  tools\xbox-portal.ps1 procesos -Host_ 192.168.0.10
 #>
 [CmdletBinding()]
 param(
@@ -43,8 +44,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
+$credenciales = "$env:LOCALAPPDATA\xbox-devportal\credenciales.txt"
+if (-not (Test-Path -LiteralPath $credenciales)) { throw "falta $credenciales, con una línea «usuario:contraseña» (docs\INSTALL.md, §2)" }
 $base = "https://${Host_}:$Puerto"
-$auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes((Get-Content -LiteralPath "$env:LOCALAPPDATA\xbox-devportal\credenciales.txt" -Raw).Trim()))
+$auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes((Get-Content -LiteralPath $credenciales -Raw).Trim()))
 
 function New-Cliente {
   $h = [System.Net.Http.HttpClientHandler]::new()
@@ -131,7 +134,7 @@ switch ($Accion) {
   }
   'certificado' {
     # Registra solo el certificado (.cer) del editor de un paquete. La consola en modo desarrollador
-    # no lo exige y la pantalla Add del portal no tiene casilla para el: esta es la via manual.
+    # no lo exige: está por si alguna lo pidiera.
     # El portal nombra el campo con el nombre del archivo, igual que hace su propio JavaScript.
     if (-not $Certificado) { throw 'Falta -Certificado' }
     $ok = Send-Archivos "$base/api/app/packagemanager/certificate" @($Certificado) ([System.IO.Path]::GetFileName($Certificado))
@@ -158,7 +161,8 @@ switch ($Accion) {
   'listar' {
     if (-not $Pfn -or -not $Ruta) { throw 'Faltan -Pfn y -Ruta' }
     $j = Get-Json "$base/api/filesystem/apps/files?knownfolderid=LocalAppData&packagefullname=$(Enc $Pfn)&path=$(Enc $Ruta)"
-    $j.Items | Select-Object Name, Type, Size, DateCreated | Format-Table -AutoSize
+    # El tamaño viene en FileSize: el portal no tiene ningún campo Size.
+    $j.Items | Select-Object Name, Type, FileSize, DateCreated | Format-Table -AutoSize
   }
   'carpeta' {
     if (-not $Pfn -or -not $Ruta -or -not $Nombre) { throw 'Faltan -Pfn, -Ruta y -Nombre' }

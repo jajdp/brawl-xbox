@@ -1,14 +1,23 @@
-"""Aplica los parches UWP sobre la copia de trabajo xbox\\port (runtime y aurora-main de
-Wiicompiled del arbol de Brawl). Cada parche exige que el texto viejo aparezca exactamente n veces.
-Todo el delta queda bajo MKW_UWP (runtime) o AURORA_WINDOWS_STORE (aurora), así que el
-mismo árbol sigue compilando para PC. Idempotente: si el texto nuevo ya está, no toca."""
+"""Aplica los parches UWP sobre la copia de trabajo de WiiCompiled (runtime, aurora-main y projects),
+la carpeta port\\ que hace el paso overlay. Cada parche exige que el texto viejo aparezca exactamente
+n veces; si no, lo dice y no lo aplica.
+
+Casi todo queda bajo MKW_UWP (runtime) o AURORA_WINDOWS_STORE (aurora), así que el mismo árbol sigue
+compilando para PC. Las dos excepciones valen igual en PC: el modo de respuesta de MapAsync (el
+arreglo del congelamiento, 0.1.0.7) y el contador de FPS con R3.
+
+Se puede pasar dos veces: si el texto nuevo ya está, no toca."""
 import sys
 from pathlib import Path
 
+# Con la salida a un archivo, Windows usa su página de códigos y un simple aviso con «⚠» corta el guion.
+for _salida in (sys.stdout, sys.stderr):
+    _salida.reconfigure(encoding="utf-8", errors="replace")
+
 if len(sys.argv) < 2:
-    raise SystemExit("uso: parchar_uwp.py <ruta del overlay a parchear>\n"
-                     "  el overlay es la copia de runtime/, aurora-main/ y projects/\n"
-                     "  sobre la que se trabaja; NUNCA el arbol original.")
+    raise SystemExit("uso: parchar_uwp.py <carpeta a parchear>\n"
+                     "  la copia de runtime/, aurora-main/ y projects/ que hace el paso overlay;\n"
+                     "  NUNCA el árbol original.")
 PORT = Path(sys.argv[1])
 
 P = []  # (archivo relativo, viejo, nuevo, veces)
@@ -265,40 +274,23 @@ r'''    WriteStdErrEarly("[runtime] ");
     WriteStdErrEarly(message.data);
     WriteStdErrEarly("\n");
 #if defined(MKW_UWP)
-    { extern "C" void MkwUwpTrace(const char*); MkwUwpTrace(message.data); }
+    MkwUwpTrace(message.data);
 #endif''', 1))
 
 P.append(("runtime/src/main.cpp",
 r'''        RT_LOGF(RT_TAG_RUNTIME, "fatal dialog: %s\n", message.c_str());''',
 r'''        RT_LOGF(RT_TAG_RUNTIME, "fatal dialog: %s\n", message.c_str());
 #if defined(MKW_UWP)
-        { extern "C" void MkwUwpTrace(const char*); MkwUwpTrace(message.c_str()); }
+        MkwUwpTrace(message.c_str());
 #endif''', 1))
 
-# Corrección: una linkage-specification (extern "C") no puede ir dentro de una función; la
-# declaración va a ámbito de archivo y la llamada queda limpia.
-P.append(("runtime/src/host_cpu_baseline.cpp",
-r'''#if defined(MKW_UWP)
-    { extern "C" void MkwUwpTrace(const char*); MkwUwpTrace(message.data); }
-#endif''',
-r'''#if defined(MKW_UWP)
-    MkwUwpTrace(message.data);
-#endif''', 1))
-
+# La declaración de MkwUwpTrace, a ámbito de archivo: un extern "C" no puede ir dentro de una función.
 P.append(("runtime/src/host_cpu_baseline.cpp",
 r'''[[noreturn]] void ReportUnsupportedCpu(const char* missing) {''',
 r'''#if defined(MKW_UWP)
 extern "C" void MkwUwpTrace(const char*);  // uwp_main.cpp
 #endif
 [[noreturn]] void ReportUnsupportedCpu(const char* missing) {''', 1))
-
-P.append(("runtime/src/main.cpp",
-r'''#if defined(MKW_UWP)
-        { extern "C" void MkwUwpTrace(const char*); MkwUwpTrace(message.c_str()); }
-#endif''',
-r'''#if defined(MKW_UWP)
-        MkwUwpTrace(message.c_str());
-#endif''', 1))
 
 P.append(("runtime/src/main.cpp",
 r'''#include "abi_bridge.h"''',
@@ -361,7 +353,7 @@ r'''#if defined(AURORA_WINDOWS_STORE)
 #endif''', 1))
 
 
-# ---------------- Brawl: primera tanda ----------------
+# ---------------- lo que solo pide Brawl ----------------
 
 # vi.cpp: DWM_TIMING_INFO vive tras WINAPI_PARTITION_DESKTOP, asi que en la familia APP no existe.
 # Hay un #else que deja d.valid en false: el juego se queda con su propio reloj, como en Linux.
@@ -472,11 +464,6 @@ using ssize_t = std::ptrdiff_t;
 
 
 # ---------------- Brawl: segunda tanda, lo que destapo el compile-check ----------------
-
-# main.cpp y host_cpu_baseline.cpp: nada que hacer aqui. Los parches del bloque «runtime» de mas
-# arriba ya mueven la declaracion de MkwUwpTrace a ambito de archivo y dejan la llamada limpia;
-# sale bien siempre que se apliquen de UNA pasada sobre un arbol limpio. Aplicarla sobre un arbol ya parcheado duplica el
-# bloque y rompe la sintaxis (extern "C" no cabe dentro de una funcion).
 
 # game_folder.cpp: el segundo MessageBoxW, el del bucle que pide la carpeta. El bloque ya tiene
 # un #else con «return true» (la app eligio y comprobo la carpeta), que es justo lo que vale en la
@@ -593,6 +580,82 @@ r"""#if defined(MKW_UWP)
             return;
         }
 #endif""", 1))
+
+
+# ---------------- Brawl: el congelamiento al capturar la pantalla (0.1.0.7) ----------------
+
+# Bloqueo mutuo entre el hilo que dibuja y el que muestra, visto igual en las dos consolas
+# (docs/HOW-IT-WORKS.md, sección 10). Con AllowSpontaneous, Dawn ejecuta la respuesta de MapAsync dentro
+# de su propio recuento de trabajos terminados; esa respuesta llama a Unmap(), que pide el cerrojo
+# del dispositivo, y Queue::Submit lo tiene cogido mientras espera a que acabe ese recuento.
+# Con AllowProcessEvents la respuesta la ejecuta el hilo que dibuja, sin ningún cerrojo de Dawn.
+# Estos dos van sin #if: en PC con D3D12 el defecto es el mismo y el cambio vale igual.
+P.append(("aurora-main/lib/gfx/efb_ram_copy.cpp",
+r"""  for (const auto& pending : pendingMaps) {
+    pending.buffer.MapAsync(wgpu::MapMode::Read, 0, pending.bufferSize, wgpu::CallbackMode::AllowSpontaneous,""",
+r"""  // AllowProcessEvents, never AllowSpontaneous: this callback unmaps its buffer, which takes Dawn's device lock.
+  // Dawn (D3D12) runs a spontaneous callback from inside its own completion bookkeeping, and Queue::Submit waits
+  // for that bookkeeping while holding the device lock, so a Submit on the presenter at that moment stops both
+  // threads for good. A ProcessEvents callback runs with none of Dawn's locks held.
+  for (const auto& pending : pendingMaps) {
+    pending.buffer.MapAsync(wgpu::MapMode::Read, 0, pending.bufferSize, wgpu::CallbackMode::AllowProcessEvents,""", 1))
+
+P.append(("aurora-main/lib/gfx/depth_peek.cpp",
+r"""  for (const auto& pending : pendingMaps) {
+    pending.readbackBuffer.MapAsync(
+        wgpu::MapMode::Read, 0, pending.byteSize, wgpu::CallbackMode::AllowSpontaneous,""",
+r"""  // AllowProcessEvents, never AllowSpontaneous: the callback unmaps its buffer (see efb_ram::after_submit).
+  for (const auto& pending : pendingMaps) {
+    pending.readbackBuffer.MapAsync(
+        wgpu::MapMode::Read, 0, pending.byteSize, wgpu::CallbackMode::AllowProcessEvents,""", 1))
+
+# vi.cpp: si el juego deja de presentar 10 s, el registro dice además qué espera cada hilo de la
+# consola (MkwUwpDumpStacks, en uwp_main.cpp). Se traduce con pilas.py y el .map de esa versión.
+P.append(("runtime/src/hle/vi.cpp",
+r"""void StartStallWatchdogOnce() {""",
+r"""#if defined(MKW_UWP)
+extern "C" void MkwUwpDumpStacks(const char* reason);  // uwp_main.cpp: every host thread's stack
+#endif
+
+void StartStallWatchdogOnce() {""", 1))
+
+P.append(("runtime/src/hle/vi.cpp",
+r"""                    RT_LOGF(RT_TAG_VI, "[watchdog] no frame for 10 s (after %u); guest threads:\n", now);
+                    Fiber::GuestFiberManager::DumpGuestThreads(std::cerr);""",
+r"""                    RT_LOGF(RT_TAG_VI, "[watchdog] no frame for 10 s (after %u); guest threads:\n", now);
+                    Fiber::GuestFiberManager::DumpGuestThreads(std::cerr);
+#if defined(MKW_UWP)
+                    // Which host thread waits for which. Twice, to tell a wait from slow progress.
+                    MkwUwpDumpStacks("10 s sin presentar, primera vez");
+                    std::this_thread::sleep_for(std::chrono::seconds(1));
+                    MkwUwpDumpStacks("10 s sin presentar, segunda vez");
+#endif""", 1))
+
+
+# ---------------- Brawl: el contador de FPS con el mando ----------------
+
+# El runtime trae un contador de FPS, pero se enciende con el teclado (F10) y en la consola no hay.
+# Aqui se enciende y se apaga con R3 (pulsar la palanca derecha), que ni el mando de Wii ni el de
+# GameCube tienen: el juego no pierde ningun boton. Va sin #if porque en PC tambien es comodo.
+P.append(("runtime/src/settings_overlay.cpp",
+r"""bool IsMouseActivity(const SDL_Event& event) {""",
+r"""// Same idea as IsToggleKey, for a gamepad button: fires once on the press.
+bool IsGamepadButton(const SDL_Event& event, SDL_GamepadButton button) {
+    return event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+           event.gbutton.button == static_cast<Uint8>(button);
+}
+
+bool IsMouseActivity(const SDL_Event& event) {""", 1))
+
+P.append(("runtime/src/settings_overlay.cpp",
+r"""        // F5 / F7: save / load state in the chosen slot, F6: the next slot.""",
+r"""        // R3 (right stick click) toggles the FPS counter. Read straight from the SDL event and
+        // not through the input bindings, so the button is still free for the game. The Wii and
+        // GameCube pads have no R3, so nothing is taken away.
+        if (!g_rebind.active && IsGamepadButton(ev->sdl, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
+            SetShowFps(!ShowFps());
+        }
+        // F5 / F7: save / load state in the chosen slot, F6: the next slot.""", 1))
 
 
 def main() -> int:

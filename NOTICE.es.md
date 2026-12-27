@@ -29,12 +29,12 @@ arte de Nintendo.
 
 ## Qué contiene de obra ajena, y con qué permiso
 
-Esto se midió archivo por archivo antes de publicar. **53 parches sobre 20 archivos:**
+Esto se midió archivo por archivo antes de publicar. **57 parches sobre 23 archivos:**
 
 | Árbol | Parches | Su licencia | Por qué se puede |
 |---|---|---|---|
-| El `runtime/` de WiiCompiled | **46** | **GPL-3.0** (`wiicompiled/LICENSE`, el texto de la FSF) | La GPL concede el derecho a modificar y redistribuir, siempre que la obra derivada lleve la misma licencia. Este repositorio es **GPL-3.0** |
-| [Aurora](https://github.com/encounter/aurora) | **7** | **MIT**, © 2022 Luke Street | MIT permite versiones modificadas y es compatible con la GPL-3.0 que usa este repositorio. Su aviso de copyright viaja con el código |
+| El `runtime/` de WiiCompiled | **48** | **GPL-3.0** (`wiicompiled/LICENSE`, el texto de la FSF) | La GPL concede el derecho a modificar y redistribuir, siempre que la obra derivada lleve la misma licencia. Este repositorio es **GPL-3.0** |
+| [Aurora](https://github.com/encounter/aurora) | **9** | **MIT**, © 2022 Luke Street | MIT permite versiones modificadas y es compatible con la GPL-3.0 que usa este repositorio. Su aviso de copyright viaja con el código |
 | BrawlRecompiled, el proyecto contenedor | **0** | ninguna declarada | Sin una licencia que lo permita, **no se reproduce ni una línea**: ni como diff, ni como anclas de parche, ni como líneas citadas |
 
 Esa última fila es lo importante. [BrawlRecompiled](https://github.com/josiahg2502-glitch/BrawlRecompiled)

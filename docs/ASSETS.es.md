@@ -6,8 +6,35 @@
 del propio juego, y eso es de Nintendo: mira [`../NOTICE.es.md`](../NOTICE.es.md). Los tuyos los
 pones tú.
 
-`empaquetar_uwp.py` se detiene si falta alguno. Para probar, valen imágenes de color plano del
-tamaño correcto.
+## El camino corto: cuatro imágenes
+
+Haz estas cuatro imágenes PNG, ponlas en una carpeta tuya y deja que el guion saque de ellas las trece.
+Para probar valen colores planos.
+
+| Archivo | Tamaño | Dónde se ve |
+|---|---|---|
+| `xbox-sq1.png` | 150 × 150 | El cuadrado pequeño |
+| `xbox-sq2.png` | 300 × 300 | El cuadro en **Mis juegos y aplicaciones** |
+| `xbox-ss1.png` | 620 × 300 | El cuadro ancho |
+| `xbox-ss2.png` | 1240 × 600 | La pantalla de carga |
+
+Si alguna viene en otra medida, se recorta por el centro y se escala.
+
+> **Dónde se escribe:** en **PowerShell 7** —pulsa la tecla **Windows**, escribe `pwsh` y pulsa
+> **Enter**—, en una ventana **normal**: no hace falta «ejecutar como administrador», desde la carpeta
+> de este repositorio.
+
+```powershell
+py -3 -m pip install pillow
+py -3 tools\generar_assets.py D:\mis-imagenes
+```
+
+`D:\mis-imagenes` es la carpeta con tus cuatro. Termina diciendo `13 mosaicos`, y quedan en
+`package\Assets\`.
+
+## El camino largo: las trece
+
+`empaquetar_uwp.py` se detiene si falta alguna, y dice cuál.
 
 | Archivo | Tamaño |
 |---|---|
@@ -28,9 +55,6 @@ tamaño correcto.
 Trece archivos. Las variantes `.scale-200` aparecen con el mismo tamaño que su base a propósito:
 el manifiesto pide los recursos por nombre lógico y la consola elige la escala que quiere, así que
 entregar las dos al tamaño mayor es el arreglo simple que funciona.
-
-`tools/generar_assets.py` arma los trece a partir de unas pocas imágenes de origen, recortando y
-rellenando para encajar.
 
 ⚠ **Cada mosaico por debajo de 200 KB** si alguna vez empaquetas con MSBuild en vez de `makeappx`:
 por encima salta `APPX3207`. `makeappx` no lo comprueba, y por eso esta receta lo usa a él.

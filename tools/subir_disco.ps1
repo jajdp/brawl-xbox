@@ -6,27 +6,32 @@
   Son 6,70 GB en 5.319 archivos: de uno en uno seria una peticion por archivo. El portal acepta un
   ZIP y lo extrae en la consola (extract=true), asi que se agrupa.
 
-  ⚠⚠ **El portal NO extrae los ZIP grandes, y responde OK igual.** Medido el 2026-11-02: los lotes
-  de 117 MB y 122 MB entraron enteros; los de 360 MB, 652 MB, 662 MB, 1.127 MB y 3.445 MB
-  respondieron `OK` y no dejaron NADA en el destino. Ni error, ni aviso: la carpeta simplemente no
-  aparece. Por eso aqui los lotes se cortan por tamano (-LoteMB, 100 por defecto) y al final se
-  verifica cuantos archivos hay de verdad en la consola.
+  ⚠⚠ **El portal no extrae los ZIP grandes**: contesta InternalServerError, sin explicacion, y no deja
+  nada en la consola. El tamano a partir del cual falla CAMBIA: un dia entraron los de 117 y 122 MB y no
+  el de 150; otro dia entraron todos hasta 360 MB y no el de 400. Por eso aqui los lotes se cortan por
+  tamano (-LoteMB, 100 por defecto) y al final se verifica, archivo por archivo, lo que hay de verdad
+  en la consola.
+
+  **Se puede repetir.** Antes de enviar mira que hay ya en la consola y solo manda lo que falta: si la
+  subida se corta, basta con dar otra vez la misma orden.
 
   Los ZIP se hacen SIN comprimir: los datos del juego ya vienen comprimidos (.pac, .brres, .thp),
   asi que comprimir no baja el tamano y si cuesta CPU.
 
+  Lo normal es no llamarlo a mano: lo hace `desplegar.ps1 -Paso disco`.
+
 .EXAMPLE
-  pwsh -File subir_disco.ps1                      # todo
-  pwsh -File subir_disco.ps1 -Solo 'files\sound'  # una carpeta
-  pwsh -File subir_disco.ps1 -LoteMB 80
+  tools\subir_disco.ps1 -Host_ 192.168.0.10 -Origen D:\brawl\Disc\DATA                      # todo
+  tools\subir_disco.ps1 -Host_ 192.168.0.10 -Origen D:\brawl\Disc\DATA -Solo 'files\sound'  # una carpeta
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Host_,
-    # ⚠ El PFN lleva la VERSION dentro: si el paquete se actualiza y aqui se queda la vieja, el
-    # portal responde InternalServerError a todo (el paquete que nombra ya no existe).
-    [string]$Pfn = 'WiiCompiled-SuperSmashBrosBrawl_0.1.0.3_x64__mk2h16as9zg4e',
+    # La carpeta DATA del disco extraido.
     [Parameter(Mandatory = $true)][string]$Origen,
+    # El nombre completo del paquete. Lleva la VERSION dentro: con una que no este instalada, el portal
+    # responde InternalServerError a todo. Por defecto, la del manifiesto (tools\paquete.ps1).
+    [string]$Pfn,
     [string]$Trabajo = (Join-Path $env:TEMP 'brawl-subida'),
     [string]$Destino = '\LocalState\GameAssets\DATA',
     [int]$LoteMB = 100,
@@ -40,6 +45,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+if (-not $Pfn) { $Pfn = (& (Join-Path $PSScriptRoot 'paquete.ps1')).Pfn }
+$Origen = (Resolve-Path -LiteralPath $Origen).Path.TrimEnd('\')
 $portal = Join-Path $PSScriptRoot 'xbox-portal.ps1'
 $limite = $LoteMB * 1MB
 
@@ -61,10 +68,27 @@ if ($Lista) {
     }
 }
 $archivos = @($archivos)
+
+New-Item -ItemType Directory -Force -Path $Trabajo | Out-Null
+$auditor = Join-Path $PSScriptRoot 'auditar_disco.ps1'
+
+# ⚠ El portal NO sobrescribe: volver a subir un archivo que ya esta deja al lado `nombre_0.ext`. Eso
+# ocupa el doble y cambia la clave con la que el juego elige la partida (ver auditar_disco.ps1), asi
+# que primero se mira que hay y solo va lo que falta.
+if (-not $Lista) {
+    $pendientes = Join-Path $Trabajo ('pendientes-{0}.txt' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $previo = pwsh -NoProfile -File $auditor -Host_ $Host_ -Pfn $Pfn -Origen $Origen -Destino $Destino -Reparar -Informe $pendientes
+    if ($LASTEXITCODE -and -not (Test-Path -LiteralPath $pendientes)) { throw "no se pudo mirar que hay en la consola: $previo" }
+    $previo | Where-Object { $_ -like 'quitad*' }
+    $faltan = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    if (Test-Path -LiteralPath $pendientes) { Get-Content -LiteralPath $pendientes | ForEach-Object { [void]$faltan.Add($_) } }
+    $todos = $archivos.Count
+    $archivos = @($archivos | Where-Object { $faltan.Contains($_.FullName) })
+    if ($archivos.Count -lt $todos) { "{0:N0} archivos ya estan en la consola y no se vuelven a subir" -f ($todos - $archivos.Count) }
+}
 "{0:N0} archivos, {1:N2} GB, lotes de hasta {2} MB" -f $archivos.Count,
     (($archivos | Measure-Object -Property Length -Sum).Sum / 1GB), $LoteMB
 
-New-Item -ItemType Directory -Force -Path $Trabajo | Out-Null
 $lote = [System.Collections.Generic.List[object]]::new()
 $peso = 0L
 $n = 0
@@ -84,10 +108,9 @@ function Enviar-Lote($items, $indice) {
     } finally { $a.Dispose() }
     $mb = (Get-Item -LiteralPath $zip).Length / 1MB
     $t = Get-Date
-    # ⚠ La respuesta del portal se MIRA. Silenciarla con Out-Null fue lo que me costo un rodeo
-    # entero el 2026-11-02: con el almacenamiento lleno, cada lote contestaba
-    # «InternalServerError … There is not enough space on the disk» y el guion seguia tan feliz;
-    # el fallo solo aparecia despues, con el juego muriendo al pedir un archivo que no estaba.
+    # ⚠ La respuesta del portal se MIRA: con el almacenamiento lleno, cada lote contesta
+    # «InternalServerError … There is not enough space on the disk», y sin mirarla el fallo solo
+    # aparece despues, con el juego muriendo al pedir un archivo que no esta.
     $respuesta = pwsh -NoProfile -File $portal subir -Host_ $Host_ -Pfn $Pfn -Ruta $Destino -Archivo $zip -Extraer 2>&1
     if ($respuesta -notmatch '->\s*OK') {
         Write-Host ("lote {0:d3}  FALLO: {1}" -f $indice, (($respuesta | Select-Object -Last 1) -replace '\s+', ' '))
@@ -103,11 +126,10 @@ function Enviar-Lote($items, $indice) {
 
 # ⚠ El portal tiene DOS topes distintos, y conviene no confundirlos:
 #   - el espacio libre del almacenamiento de desarrollo (30 GB fijos para todos los ports);
-#   - y un tope de tamano para el ZIP que extrae. Medido el 2026-11-02 con 4,5 GB libres:
-#     lotes de 117 y 122 MB entran, uno de 150 MB da InternalServerError. El corte anda por 128 MB.
-# Un archivo que ya pase de ese tope no cabe en ningun ZIP, asi que se sube TAL CUAL (sin
-# -Extraer) a su carpeta: el tope es de la extraccion, no de la subida. En Brawl son los cuatro
-# videos mayores de movie\ (OPMovie.thp, 140 MB, es el de apertura y sin el el juego ni arranca).
+#   - y un tope de tamano para el ZIP que extrae, que no es siempre el mismo (esta arriba, en la ayuda).
+# Un archivo que ya pase del lote no cabe en ningun ZIP, asi que se sube TAL CUAL (sin
+# -Extraer) a su carpeta: el tope es de la extraccion, no de la subida. Entre ellos esta el video
+# de apertura, movie\OPMovie.thp (140 MB): sin el, el juego ni arranca.
 $grandes = @($archivos | Where-Object { $_.Length -gt $limite })
 $archivos = @($archivos | Where-Object { $_.Length -le $limite })
 if ($grandes.Count) {
@@ -121,11 +143,23 @@ foreach ($f in $archivos) {
     }
     $lote.Add($f); $peso += $f.Length
 }
-$subidos += Enviar-Lote $lote (++$n)
+if ($lote.Count) { $subidos += Enviar-Lote $lote (++$n) }
+
+# ⚠ Al extraer un lote, la consola crea sus carpetas; al subir un archivo suelto, NO: si la suya no
+# existe todavia, el portal contesta «cannot find the path specified». Se crean antes, nivel a nivel.
+$creadas = @{ '\LocalState' = $true }
+function Crear-Carpeta([string]$ruta) {
+    if ($creadas[$ruta]) { return }
+    $padre = Split-Path $ruta -Parent
+    Crear-Carpeta $padre
+    pwsh -NoProfile -File $portal carpeta -Host_ $Host_ -Pfn $Pfn -Ruta $padre -Nombre (Split-Path $ruta -Leaf) 2>&1 | Out-Null
+    $creadas[$ruta] = $true
+}
 
 foreach ($f in $grandes) {
     $rel = $f.FullName.Substring($Origen.Length + 1)
-    $carpeta = $Destino + '\' + (Split-Path $rel -Parent)
+    $carpeta = ($Destino + '\' + (Split-Path $rel -Parent)).TrimEnd('\')
+    Crear-Carpeta $carpeta
     $t = Get-Date
     $r = pwsh -NoProfile -File $portal subir -Host_ $Host_ -Pfn $Pfn -Ruta $carpeta -Archivo $f.FullName 2>&1
     if ($r -notmatch '->\s*OK') {
@@ -138,24 +172,17 @@ foreach ($f in $grandes) {
 
 "TOTAL enviado: $subidos archivos en $n lotes"
 
-# ⚠ ESTO NO ES ADORNO. Hasta el 2026-11-02 el guion terminaba aqui, diciendo «TOTAL enviado» y
-# dando la cosa por buena. Ese dia la subida se corto por falta de espacio en la consola y se
-# quedaron 223 de los 314 `.brstm` fuera; el juego se instalo, arranco y se jugo **sin musica de
-# fondo**, y el fallo solo salio a la luz cuando el usuario lo noto jugando. El portal responde
+# ⚠ ESTO NO ES ADORNO. Una subida cortada por falta de espacio dejo fuera 223 de los 314 `.brstm`:
+# el juego se instalo, arranco y se jugo **sin musica de fondo**, y nada lo decia. El portal responde
 # OK a lo que entra y el guion no puede saber lo que no envio: la unica prueba es volver a mirar.
 if (-not $SinVerificar) {
     "`n== verificando contra el origen"
-    $auditor = Join-Path $PSScriptRoot 'auditar_disco.ps1'
-    if (Test-Path -LiteralPath $auditor) {
-        pwsh -NoProfile -File $auditor -Host_ $Host_ -Pfn $Pfn -Origen $Origen -Destino $Destino
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning ("El disco NO quedo completo. Si fue por espacio, libera sitio y repite " +
-                           "con -Lista sobre el informe de arriba. Para hacer hueco sin perder " +
-                           "partidas: tools\xbox-vaciar-carpeta.ps1 (la carpeta Logs del " +
-                           "propio port suele tener cientos de MB de volcados).")
-            exit 1
-        }
-    } else {
-        Write-Warning "no encuentro auditar_disco.ps1: la subida se queda SIN comprobar"
+    pwsh -NoProfile -File $auditor -Host_ $Host_ -Pfn $Pfn -Origen $Origen -Destino $Destino
+    if ($LASTEXITCODE -ne 0) {
+        Write-Warning ("El disco NO quedo completo. Si fue por espacio, libera sitio y repite la " +
+                       "misma orden: solo sube lo que falte. Para hacer hueco sin perder partidas: " +
+                       "tools\xbox-vaciar-carpeta.ps1 (la carpeta \LocalState\WiiCompiled\Logs " +
+                       "del propio port llega a tener cientos de MB de volcados).")
+        exit 1
     }
 }

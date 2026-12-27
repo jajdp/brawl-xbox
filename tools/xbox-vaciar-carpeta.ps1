@@ -4,12 +4,13 @@
 
 .DESCRIPTION
   El espacio de desarrollo de la consola es una particion FIJA de 30 GB (medido desde dentro con
-  GetDiskFreeSpaceExW: «libre 0 MiB de 30719 MiB»), independiente de los 802 GB del almacenamiento
-  de juegos. Cuando se llena, el portal responde a cualquier escritura con
-  «There is not enough space on the disk» (-2147024784), hasta para un archivo de 4 KB.
+  GetDiskFreeSpaceExW: 30719 MiB), que no tiene nada que ver con el almacenamiento de juegos. Cuando
+  se llena, el portal responde a cualquier escritura con «There is not enough space on the disk»
+  (-2147024784), hasta para un archivo de 4 KB.
 
   Esta herramienta libera sitio sin desinstalar el paquete, para no perder las partidas: borra el
-  contenido de UNA carpeta (p. ej. \LocalState\GameAssets) y deja el resto en pie.
+  contenido de UNA carpeta y deja el resto en pie. Lo primero que conviene mirar es
+  \LocalState\WiiCompiled\Logs, donde cada sesion del juego deja su registro.
 
   El portal no tiene borrado de carpetas: hay que quitar archivo por archivo y despues cada
   carpeta YA VACIA, de abajo arriba. Eso hace esta herramienta, con una sola conexion.
@@ -17,23 +18,28 @@
   ⚠ Por defecto NO borra: hace el recuento y lo enseña. Hay que pasar -Ejecutar.
 
 .EXAMPLE
-  pwsh -File xbox-vaciar-carpeta.ps1 -Pfn 'WiiCompiled-RetroRewind_0.1.0.0_x64__mk2h16as9zg4e' -Ruta '\LocalState\GameAssets'
-  pwsh -File xbox-vaciar-carpeta.ps1 -Pfn '…' -Ruta '\LocalState\GameAssets' -Ejecutar
+  tools\xbox-vaciar-carpeta.ps1 -Host_ 192.168.0.10 -Ruta '\LocalState\WiiCompiled\Logs'
+  tools\xbox-vaciar-carpeta.ps1 -Host_ 192.168.0.10 -Ruta '\LocalState\WiiCompiled\Logs' -Ejecutar
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][string]$Pfn,
-    [Parameter(Mandatory = $true)][string]$Ruta,
     [Parameter(Mandatory = $true)][string]$Host_,
+    [Parameter(Mandatory = $true)][string]$Ruta,
+    # El nombre completo del paquete instalado. Por defecto, el del manifiesto (tools\paquete.ps1); los
+    # de los demas los dice `xbox-portal.ps1 paquetes`.
+    [string]$Pfn,
     [int]$Puerto = 11443,
     [switch]$Ejecutar
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
 
+if (-not $Pfn) { $Pfn = (& (Join-Path $PSScriptRoot 'paquete.ps1')).Pfn }
+$credenciales = "$env:LOCALAPPDATA\xbox-devportal\credenciales.txt"
+if (-not (Test-Path -LiteralPath $credenciales)) { throw "falta $credenciales, con una línea «usuario:contraseña» (docs\INSTALL.md, §2)" }
 $base = "https://${Host_}:$Puerto"
 $auth = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(
-    (Get-Content -LiteralPath "$env:LOCALAPPDATA\xbox-devportal\credenciales.txt" -Raw).Trim()))
+    (Get-Content -LiteralPath $credenciales -Raw).Trim()))
 
 $h = [System.Net.Http.HttpClientHandler]::new()
 $h.ServerCertificateCustomValidationCallback = [System.Net.Http.HttpClientHandler]::DangerousAcceptAnyServerCertificateValidator
@@ -71,9 +77,8 @@ while ($pila.Count -gt 0) {
             $carpetas.Add($hijo)
             $pila.Push($hijo)
         } else {
-            # ⚠ El campo del JSON del portal es FileSize, NO Size. Con $i.Size el recuento salia
-            # «0.0 MB» SIEMPRE y parecia que la carpeta no ocupaba nada: el 2026-11-02 me hizo
-            # dudar de si valia la pena vaciar los logs de Brawl, que eran 480 MB de verdad.
+            # ⚠ El campo del JSON del portal es FileSize, NO Size: con $i.Size el recuento sale
+            # «0.0 MB» SIEMPRE y parece que la carpeta no ocupa nada.
             $archivos.Add([pscustomobject]@{ Ruta = $actual; Nombre = $i.Name; Tam = [int64]$i.FileSize })
         }
     }

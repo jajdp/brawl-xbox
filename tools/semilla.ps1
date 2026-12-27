@@ -1,72 +1,68 @@
 ﻿<#
 .SYNOPSIS
-  Arma y firma la SEMILLA del paquete: la misma identidad en la version 0.1.0.0, con el manifiesto
-  y los mosaicos de verdad y un ejecutable minimo.
+  Arma y firma la SEMILLA del paquete: la misma identidad en la versión 0.1.0.0, con el manifiesto y
+  los mosaicos de verdad y un ejecutable que no hace nada.
 
 .DESCRIPTION
-  La primera instalacion de una familia nueva en la la consola va a D:\DevelopmentFiles
-  (5 GB casi llenos) y falla con «There is not enough space on the disk» (-2147024784). Las
-  actualizaciones de una familia YA registrada van a otro almacenamiento. Por eso: semilla
-  pequena primero, y el paquete completo encima como actualizacion (0.1.0.1).
+  La primera instalación de una familia nueva en una consola va a D:\DevelopmentFiles, que tiene 5 GB
+  y suele estar casi llena, y falla con «There is not enough space on the disk» (-2147024784). Las
+  actualizaciones de una familia YA registrada van a otro sitio. Por eso: primero la semilla, que
+  ocupa muy poco, y el paquete completo encima, como actualización.
 
-  Hay que correrlo desde el entorno «store» de Visual Studio (lo entra el mismo script).
+  La deja en <Build>\semilla\. Con `desplegar.ps1 -Semilla` se hace y se instala sola.
 
 .EXAMPLE
-  pwsh -File semilla.ps1
+  tools\semilla.ps1 -Build D:\brawl-uwp
 #>
 [CmdletBinding()]
 param(
-    [string]$Trabajo = (Join-Path $env:TEMP 'brawl-semilla'),
+    # La misma carpeta de trabajo que se le da a compilar.ps1.
+    [Parameter(Mandatory = $true)][string]$Build,
     [string]$Version = '0.1.0.0'
 )
 $ErrorActionPreference = 'Stop'
 
-$fase0 = $PSScriptRoot
-$xbox = Split-Path $fase0 -Parent
-$paquete = Join-Path $xbox 'package'
+foreach ($v in 'BRAWL_LLVM_MINGW', 'BRAWL_UWP_DEP') {
+    if (-not [Environment]::GetEnvironmentVariable($v)) { throw "falta la variable de entorno $v (docs\INSTALL.md, §4)" }
+}
 $clang = Join-Path $env:BRAWL_LLVM_MINGW 'bin\clang.exe'
-$sdk = 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64'
-$huella = $env:BRAWL_CERT_THUMBPRINT
-$depot = Join-Path $env:BRAWL_UWP_DEP 'x64'
+$lld = Join-Path $env:BRAWL_LLVM_MINGW 'bin\ld.lld.exe'
+$repo = Split-Path $PSScriptRoot -Parent
+$sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\makeappx.exe" |
+    Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1 -ExpandProperty DirectoryName
+if (-not $sdk) { throw 'no encuentro makeappx.exe: falta el SDK de Windows' }
 
-New-Item -ItemType Directory -Force -Path $Trabajo | Out-Null
-$contenido = Join-Path $Trabajo 'contenido'
-if (Test-Path $contenido) { Remove-Item -LiteralPath $contenido -Recurse -Force }
+$trabajo = Join-Path $Build 'semilla'
+$contenido = Join-Path $trabajo 'contenido'
+if (Test-Path -LiteralPath $contenido) { Remove-Item -LiteralPath $contenido -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $contenido | Out-Null
 
-# 1. El ejecutable minimo, con el ABI de MSVC y marcado como AppContainer.
-$obj = Join-Path $Trabajo 'semilla.obj'
-$exe = Join-Path $Trabajo 'SuperSmashBrosBrawl.exe'
-$vcvars = 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsall.bat'
+# 1. El ejecutable mínimo, con el ABI de MSVC y marcado como AppContainer.
+$obj = Join-Path $trabajo 'semilla.obj'
+$exe = Join-Path $contenido 'SuperSmashBrosBrawl.exe'
 $ordenes = @(
-    "call `"$vcvars`" x64 store >nul",
-    "`"$clang`" --target=x86_64-pc-windows-msvc -fms-runtime-lib=dll -DWINAPI_FAMILY=WINAPI_FAMILY_APP -c `"$(Join-Path $fase0 'semilla.cpp')`" -o `"$obj`"",
-    "`"$($clang -replace 'clang\.exe$','ld.lld.exe')`" -flavor link /nologo /machine:x64 /subsystem:windows,10.0 /appcontainer /dynamicbase /nxcompat /out:`"$exe`" `"$obj`" WindowsApp.lib msvcrt.lib vcruntime.lib ucrt.lib"
+    "call `"$(Join-Path $PSScriptRoot 'entorno.cmd')`"",
+    "`"$clang`" --target=x86_64-pc-windows-msvc -fms-runtime-lib=dll -DWINAPI_FAMILY=WINAPI_FAMILY_APP -c `"$(Join-Path $repo 'src\semilla.cpp')`" -o `"$obj`"",
+    "`"$lld`" -flavor link /nologo /machine:x64 /subsystem:windows,10.0 /appcontainer /dynamicbase /nxcompat /out:`"$exe`" `"$obj`" WindowsApp.lib msvcrt.lib vcruntime.lib ucrt.lib"
 ) -join ' && '
 cmd /c $ordenes
-if (-not (Test-Path $exe)) { throw 'no se enlazo el exe de la semilla' }
-"exe de la semilla: {0:N0} B" -f (Get-Item -LiteralPath $exe).Length
+if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $exe)) { throw 'no se enlazó el ejecutable de la semilla' }
 
-# 2. El manifiesto de verdad, con la version de la semilla.
-$man = Get-Content -LiteralPath (Join-Path $paquete 'Package.appxmanifest') -Raw
-$nuevo = [regex]::Replace($man, '(<Identity[^>]*?Version=")[^"]+(")', "`${1}$Version`${2}")
-if ($nuevo -eq $man -and $man -notmatch [regex]::Escape("Version=`"$Version`"")) {
-    throw 'no encontre la version en la identidad del manifiesto'
-}
-[System.IO.File]::WriteAllText((Join-Path $contenido 'AppxManifest.xml'), $nuevo)
-Copy-Item -LiteralPath (Join-Path $paquete 'Assets') -Destination (Join-Path $contenido 'Assets') -Recurse
+# 2. El manifiesto de verdad, con la versión de la semilla, y los mosaicos.
+$paquete = & (Join-Path $PSScriptRoot 'paquete.ps1') -Version $Version -Manifiesto (Join-Path $contenido 'AppxManifest.xml')
+New-Item -ItemType Directory -Force -Path (Join-Path $contenido 'Assets') | Out-Null
+$mosaicos = @(Get-ChildItem -LiteralPath (Join-Path $repo 'package\Assets') -Filter '*.png')
+if ($mosaicos.Count -eq 0) { throw 'package\Assets está vacía: pon antes los mosaicos (docs\ASSETS.md)' }
+$mosaicos | Copy-Item -Destination (Join-Path $contenido 'Assets')
 
-# 3. El exe y libuwp, que es lo unico que la semilla necesita al lado: el manifiesto declara
-#    EntryPoint="uwp.App", que vive en libuwp. Sin el exe, makeappx responde
-#    «The package manifest is not valid» (0x80080204) y no dice que falte un archivo.
-Copy-Item -LiteralPath $exe -Destination $contenido
-Copy-Item -LiteralPath (Join-Path $depot 'bin\libuwp.dll') -Destination $contenido
+# 3. libuwp, que es lo único que necesita al lado: el manifiesto declara EntryPoint="uwp.App", que
+#    vive ahí.
+Copy-Item -LiteralPath (Join-Path $env:BRAWL_UWP_DEP 'x64\bin\libuwp.dll') -Destination $contenido
 
 # 4. Empaquetar y firmar.
-$msix = Join-Path $Trabajo "WiiCompiled-SuperSmashBrosBrawl_${Version}_x64-semilla.msix"
-if (Test-Path $msix) { Remove-Item -LiteralPath $msix -Force }
-& (Join-Path $sdk 'makeappx.exe') pack /o /d $contenido /p $msix | Select-Object -Last 3
-if ($LASTEXITCODE) { throw 'makeappx fallo (semilla)' }
-& (Join-Path $sdk 'signtool.exe') sign /fd SHA256 /sha1 $huella /s My $msix | Select-Object -Last 2
-if ($LASTEXITCODE) { throw 'signtool fallo (semilla)' }
+$msix = Join-Path $trabajo "$($paquete.Nombre)_${Version}_x64-semilla.msix"
+$r = & (Join-Path $sdk 'makeappx.exe') pack /o /d $contenido /p $msix
+if ($LASTEXITCODE) { $r; throw 'makeappx falló (semilla)' }
+$r = & (Join-Path $sdk 'signtool.exe') sign /fd SHA256 /sha1 ($env:BRAWL_CERT_THUMBPRINT -replace '\s', '') /s My $msix
+if ($LASTEXITCODE) { $r; throw 'signtool falló (semilla)' }
 "semilla lista: $msix ({0:N0} B)" -f (Get-Item -LiteralPath $msix).Length
