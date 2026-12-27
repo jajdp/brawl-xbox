@@ -2,6 +2,31 @@
 
 All notable changes to this recipe. Dates are `YYYY-MM-DD`.
 
+## [1.1.1] — 2026-12-27
+
+The recipe builds the same package. What changes is the portal client and the documentation: coming from
+1.1.0, there is no need to build it again.
+
+### Fixed
+
+- **The last commands of the guide could save the game's log in one folder and look for it in another.**
+  `xbox-portal.ps1` saved what it downloaded in the folder where the PowerShell window had been opened, not
+  in the current one, and the command that reads it did not find it. Relative paths count from the current
+  folder now, in downloads, uploads and screenshots.
+
+- **The portal does replace a file that is uploaded on its own.** The documentation said that it never
+  overwrites, and that is only true when it extracts a ZIP, which is how most of the disc goes up. How to
+  use the scripts does not change.
+
+- **Crypto++ is under the Boost license, not MIT**, and two of the 57 patches are in it. The credits and
+  `NOTICE.md` say so now.
+
+### Added
+
+- Two credits that were missing: **Dolphin**, whose free sound and start-up data end up in the package, and
+  **SternXD**, who wrote the UWP entry point whose outline `src/uwp_main.cpp` follows.
+- The text of Aurora's license, in `NOTICE.md`.
+
 ## [1.1.0] — 2026-12-26
 
 ### Fixed

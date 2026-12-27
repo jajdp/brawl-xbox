@@ -33,17 +33,43 @@ Esto se midió archivo por archivo antes de publicar. **57 parches sobre 23 arch
 
 | Árbol | Parches | Su licencia | Por qué se puede |
 |---|---|---|---|
-| El `runtime/` de WiiCompiled | **48** | **GPL-3.0** (`wiicompiled/LICENSE`, el texto de la FSF) | La GPL concede el derecho a modificar y redistribuir, siempre que la obra derivada lleve la misma licencia. Este repositorio es **GPL-3.0** |
-| [Aurora](https://github.com/encounter/aurora) | **9** | **MIT**, © 2022 Luke Street | MIT permite versiones modificadas y es compatible con la GPL-3.0 que usa este repositorio. Su aviso de copyright viaja con el código |
+| El `runtime/` de WiiCompiled | **46**, en 16 archivos | **GPL-3.0** (`wiicompiled/LICENSE`, el texto de la FSF) | La GPL concede el derecho a modificar y redistribuir, siempre que la obra derivada lleve la misma licencia. Este repositorio es **GPL-3.0** |
+| Crypto++, dentro de ese mismo `runtime/` | **2**, en 1 archivo | **Boost Software License 1.0**, y dominio público archivo por archivo | Permite versiones modificadas y es compatible con la GPL-3.0 |
+| [Aurora](https://github.com/encounter/aurora) | **9**, en 6 archivos | **MIT**, © 2022 Luke Street | MIT permite versiones modificadas y es compatible con la GPL-3.0 que usa este repositorio. Su aviso de copyright está más abajo |
 | BrawlRecompiled, el proyecto contenedor | **0** | ninguna declarada | Sin una licencia que lo permita, **no se reproduce ni una línea**: ni como diff, ni como anclas de parche, ni como líneas citadas |
 
 Esa última fila es lo importante. [BrawlRecompiled](https://github.com/josiahg2502-glitch/BrawlRecompiled)
 no declara licencia propia; lo que sí la tiene es el código **que lleva dentro**:
 `wiicompiled/LICENSE` es la GPL-3.0 y `aurora-main/LICENSE` es MIT. Los parches de aquí tocan solo
-esos dos árboles, y eso es lo que los hace publicables. Del código propio del proyecto contenedor
-no hay nada.
+esos dos árboles (Crypto++ va dentro del primero, con su propia licencia), y eso es lo que los hace
+publicables. Del código propio del proyecto contenedor no hay nada.
 
-Las herramientas de `tools/` y la entrada de `src/` son de cosecha propia.
+`src/uwp_main.cpp` sigue el esquema del punto de entrada UWP de Dusklight, de SternXD. Las herramientas de
+`tools/` y el resto de `src/` son de cosecha propia.
+
+### La licencia de Aurora
+
+> The MIT License
+>
+> Copyright (c) 2022 Luke Street
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all
+> copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+> SOFTWARE.
 
 ## Retirada y contacto
 

@@ -72,9 +72,9 @@ $archivos = @($archivos)
 New-Item -ItemType Directory -Force -Path $Trabajo | Out-Null
 $auditor = Join-Path $PSScriptRoot 'auditar_disco.ps1'
 
-# ⚠ El portal NO sobrescribe: volver a subir un archivo que ya esta deja al lado `nombre_0.ext`. Eso
-# ocupa el doble y cambia la clave con la que el juego elige la partida (ver auditar_disco.ps1), asi
-# que primero se mira que hay y solo va lo que falta.
+# ⚠ Al extraer un ZIP, el portal NO sobrescribe: si un archivo ya está, deja al lado `nombre_0.ext`. (Los
+# que se suben sueltos sí sustituyen al viejo.) Eso ocupa el doble y cambia la clave con la que el juego
+# elige la partida (ver auditar_disco.ps1), así que primero se mira qué hay y solo va lo que falta.
 if (-not $Lista) {
     $pendientes = Join-Path $Trabajo ('pendientes-{0}.txt' -f (Get-Date -Format 'yyyyMMdd-HHmmss'))
     $previo = pwsh -NoProfile -File $auditor -Host_ $Host_ -Pfn $Pfn -Origen $Origen -Destino $Destino -Reparar -Informe $pendientes

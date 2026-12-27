@@ -215,9 +215,10 @@ complete»). Do not skip it: with music files missing the game starts and plays 
 nothing warns you.
 
 **If the upload is cut short, or files are missing, give the same command again**: it only sends what is
-not there yet. ⚠ Do not upload the disc over itself by any other means. The console does not overwrite:
-it leaves a second copy of every file, and the game, which picks your save by the contents of that
-folder, would start with an empty one (section 7 of [`HOW-IT-WORKS.md`](HOW-IT-WORKS.md)).
+not there yet. ⚠ Do not upload the disc over itself by any other means. When it extracts a ZIP, the
+console does not overwrite: it leaves a second copy of every file, and the game, which picks your save by
+the contents of that folder, would start with an empty one (section 7 of
+[`HOW-IT-WORKS.md`](HOW-IT-WORKS.md)).
 
 If the console answers that there is no space, it is not the games' storage: **apps in Developer Mode
 share a fixed 30 GB partition**. The script below frees space without losing saves. Without `-Ejecutar`
@@ -274,7 +275,8 @@ Bros. Wii: out of the 393 that a match of Brawl generated, it shares **one**.
 It should not. Up to package 0.1.0.6 the game could freeze when a screenshot was taken during a match,
 and 0.1.0.7 fixes it (section 10 of [`HOW-IT-WORKS.md`](HOW-IT-WORKS.md)). If it stops again, the port
 itself writes down what every part of the program was waiting for. **Before opening the game again**,
-which erases it, wait ten seconds and download it:
+which erases it, wait ten seconds and run this. The second line downloads what it wrote,
+`uwp-console.txt`, to this repository's folder, and the third one reads it:
 
 > **Where to type this:** in the same **PowerShell 7** window as step 4, in this repository's folder.
 

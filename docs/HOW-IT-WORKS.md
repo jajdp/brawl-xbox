@@ -102,14 +102,15 @@ size is not fixed.** On 2026-11-02, batches of 117 MB and 122 MB went in and one
 batches are capped at 100 MB and any single file above that is uploaded **without** extraction. In
 Brawl there are seven: four movies, the sound bank and the two dummy files.
 
-**It does not overwrite, either.** Upload a file that is already there and the portal keeps both:
-`main.dol` and `main_0.dol`. With a whole disc that is twice the space, and something harder to spot:
-the game picks which save to use from a fingerprint of that folder, the name and size of every file in
-it (`GameSaveKey`, in WiiCompiled's `nand_path.h`). With one file missing, or one extra copy, the
-fingerprint is a different one, and the game starts with an empty save. The old one is not lost: it
-comes back when the folder is as it was. That is why the script looks at what the console already has
-and sends only what is missing, why it removes the repeated copies, and why the two `dummy*.dat`,
-381 MB of padding that the game never opens, are uploaded like everything else.
+**When it extracts a ZIP, it does not overwrite, either.** If a file was already there, the portal keeps
+both: `main.dol` and `main_0.dol`. (One uploaded on its own does replace the old one.) With a whole disc
+that is twice the space, and something harder to spot: the game picks which save to use from a
+fingerprint of that folder, the name and size of every file in it (`GameSaveKey`, in WiiCompiled's
+`nand_path.h`). With one file missing, or one extra copy, the fingerprint is a different one, and the
+game starts with an empty save. The old one is not lost: it comes back when the folder is as it was. That
+is why the script looks at what the console already has and sends only what is missing, why it removes
+the repeated copies, and why the two `dummy*.dat`, 381 MB of padding that the game never opens, are
+uploaded like everything else.
 
 And a separate limit that is easy to confuse with the one for ZIPs: the dev storage is a **fixed ~30 GB
 partition** for every dev package on the console, nothing to do with the 800 GB of games.
@@ -131,8 +132,9 @@ matches the source**, name and size, file by file.
 
 Two things about the portal that came out of fixing it:
 
-- **It does not overwrite.** Re-uploading an existing file creates `name_0.ext`, `name_1.ext`…
-  So re-uploading everything "just in case" duplicates and eats the very space you are short of.
+- **When it extracts a ZIP, it does not overwrite.** A file that was already there ends up repeated, as
+  `name_0.ext`, `name_1.ext`… So re-uploading everything "just in case" duplicates and eats the very
+  space you are short of.
 - The size field in its JSON is **`FileSize`**, not `Size`. Reading the wrong one gives zero for
   every file, without an error.
 

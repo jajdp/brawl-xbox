@@ -104,14 +104,14 @@ hasta 360 MB y no entró uno de 400. No sabemos de qué depende, así que los lo
 cualquier archivo más grande sube **sin** extraer. En Brawl son siete: cuatro vídeos, el banco de sonido
 y los dos archivos de relleno.
 
-**Tampoco sobrescribe.** Si se sube un archivo que ya está, el portal se queda con los dos: `main.dol` y
-`main_0.dol`. Con un disco entero eso es el doble de espacio, y algo más difícil de ver: el juego elige
-qué partida usar con una huella de esa carpeta, hecha con el nombre y el tamaño de todos sus archivos
-(`GameSaveKey`, en el `nand_path.h` de WiiCompiled). Si falta un archivo, o si sobra una copia, la huella
-es otra y el juego empieza con una partida vacía. La anterior no se pierde: vuelve cuando la carpeta
-queda como estaba. Por eso el guion mira primero qué hay en la consola y solo manda lo que falta, por eso
-quita las copias repetidas, y por eso los dos `dummy*.dat`, 381 MB de relleno que el juego no abre nunca,
-se suben como todo lo demás.
+**Al extraer un ZIP, tampoco sobrescribe.** Si un archivo ya estaba, el portal se queda con los dos:
+`main.dol` y `main_0.dol`. (Uno que se sube suelto sí sustituye al viejo.) Con un disco entero eso es el
+doble de espacio, y algo más difícil de ver: el juego elige qué partida usar con una huella de esa
+carpeta, hecha con el nombre y el tamaño de todos sus archivos (`GameSaveKey`, en el `nand_path.h` de
+WiiCompiled). Si falta un archivo, o si sobra una copia, la huella es otra y el juego empieza con una
+partida vacía. La anterior no se pierde: vuelve cuando la carpeta queda como estaba. Por eso el guion
+mira primero qué hay en la consola y solo manda lo que falta, por eso quita las copias repetidas, y por
+eso los dos `dummy*.dat`, 381 MB de relleno que el juego no abre nunca, se suben como todo lo demás.
 
 Y un tope distinto que es fácil confundir con el de los ZIP: el almacenamiento de desarrollo es una
 **partición fija de ~30 GB** para todos los paquetes de desarrollo de la consola, nada que ver con
@@ -134,8 +134,8 @@ con el origen**, nombre y tamaño, archivo por archivo.
 
 Dos cosas del portal que salieron de arreglarlo:
 
-- **No sobrescribe.** Volver a subir un archivo que ya existe crea `nombre_0.ext`, `nombre_1.ext`…
-  Así que resubirlo todo «por si acaso» duplica y se come justo el espacio que falta.
+- **Al extraer un ZIP, no sobrescribe.** Un archivo que ya estaba queda repetido, como `nombre_0.ext`,
+  `nombre_1.ext`… Así que resubirlo todo «por si acaso» duplica y se come justo el espacio que falta.
 - El campo del tamaño en su JSON es **`FileSize`**, no `Size`. Leer el que no es da cero en todos
   los archivos, sin ningún error.
 

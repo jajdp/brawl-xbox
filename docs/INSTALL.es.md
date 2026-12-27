@@ -219,10 +219,10 @@ que la consola cree su carpeta de datos.
 **Al terminar se comprueba sola**, archivo por archivo, y tiene que acabar con `DISCO COMPLETO`. No te lo
 saltes: si faltan los de la música, el juego arranca y se juega igual, en silencio, y nada lo avisa.
 
-**Si la subida se corta, o si faltan archivos, da otra vez la misma orden**: solo manda lo que no está. ⚠ No
-subas el disco encima de sí mismo por otro medio. La consola no sobrescribe: deja una segunda copia de cada
-archivo, y el juego, que elige tu partida por el contenido de esa carpeta, empezaría con una vacía (sección
-7 de [`HOW-IT-WORKS.es.md`](HOW-IT-WORKS.es.md)).
+**Si la subida se corta, o si faltan archivos, da otra vez la misma orden**: solo manda lo que no está. ⚠
+No subas el disco encima de sí mismo por otro medio. Al extraer un ZIP, la consola no sobrescribe: deja
+una segunda copia de cada archivo, y el juego, que elige tu partida por el contenido de esa carpeta,
+empezaría con una vacía (sección 7 de [`HOW-IT-WORKS.es.md`](HOW-IT-WORKS.es.md)).
 
 Si la consola contesta que no hay espacio, no se refiere al de los juegos: **las aplicaciones en modo
 desarrollador comparten una partición fija de 30 GB**. El guion de abajo hace sitio sin perder partidas.
@@ -280,9 +280,10 @@ Deja `package\initial_pipeline_cache.db`; sube la versión y vuelve a empaquetar
 ## 11. Si alguna vez se para del todo
 
 No debería. Hasta el paquete 0.1.0.6 el juego podía congelarse al hacer una captura de pantalla en plena
-partida, y la 0.1.0.7 lo arregla (sección 10 de [`HOW-IT-WORKS.es.md`](HOW-IT-WORKS.es.md)). Si se vuelve a
-parar, el propio port escribe a qué estaba esperando cada parte del programa. **Antes de volver a abrir el
-juego**, que lo borra, espera diez segundos y bájalo:
+partida, y la 0.1.0.7 lo arregla (sección 10 de [`HOW-IT-WORKS.es.md`](HOW-IT-WORKS.es.md)). Si se vuelve
+a parar, el propio port escribe a qué estaba esperando cada parte del programa. **Antes de volver a abrir
+el juego**, que lo borra, espera diez segundos y da estas órdenes. La segunda baja lo que escribió,
+`uwp-console.txt`, a la carpeta de este repositorio, y la tercera lo lee:
 
 > **Dónde se escribe:** en la misma ventana de **PowerShell 7** del paso 4, en la carpeta de este
 > repositorio.

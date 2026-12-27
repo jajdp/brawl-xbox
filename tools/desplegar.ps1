@@ -99,7 +99,7 @@ function Paso-Config([switch]$Respetar) {
     Asegurar-Carpeta 'WiiCompiled'
     $hay = (Portal listar -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState\WiiCompiled') -match '\bConfig\.toml\b'
     if ($hay -and $Respetar) { '   ya hay uno en la consola: se queda como está'; return }
-    # El portal no sobrescribe: subir uno que ya existe crea Config_0.toml, y el juego no lo lee.
+    # Se quita antes el que haya: así el que queda es el nuevo, seguro.
     if ($hay) { Portal borrar -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState\WiiCompiled' -Nombre 'Config.toml' | Out-Null }
     $r = Portal subir -Host_ $Host_ -Pfn $paquete.Pfn -Ruta '\LocalState\WiiCompiled' `
         -Archivo (Join-Path (Split-Path $PSScriptRoot -Parent) 'package\Config.toml')

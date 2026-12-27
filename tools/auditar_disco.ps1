@@ -15,7 +15,7 @@
   tabla de texto da falsos positivos con los nombres largos.
 
   ⚠ Tres cosas que conviene saber:
-    - **El portal no sobrescribe.** Si se vuelve a subir un archivo que ya existe, crea
+    - **Al extraer un ZIP, el portal no sobrescribe.** Si trae un archivo que ya existe, crea
       `nombre_0.ext`, `nombre_1.ext`… Aqui se cuentan como copias repetidas.
     - **El juego elige la partida por el contenido de esta carpeta.** Saca una clave de los nombres y
       los tamanos de todos los archivos (`GameSaveKey`, en el `nand_path.h` de WiiCompiled): si falta

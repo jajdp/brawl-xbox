@@ -44,6 +44,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http
+
+# Una ruta relativa cuenta desde la carpeta en la que está la ventana. .NET la cuenta desde aquella en la que se
+# abrió, y ahí nadie buscaría el archivo.
+function Completa([string]$r) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($r) }
+
 $credenciales = "$env:LOCALAPPDATA\xbox-devportal\credenciales.txt"
 if (-not (Test-Path -LiteralPath $credenciales)) { throw "falta $credenciales, con una línea «usuario:contraseña» (docs\INSTALL.md, §2)" }
 $base = "https://${Host_}:$Puerto"
@@ -87,7 +92,7 @@ function Send-Archivos([string]$url, [string[]]$rutas, [string]$campo) {
   $contenido = [System.Net.Http.MultipartFormDataContent]::new()
   $flujos = @()
   foreach ($ruta in $rutas) {
-    $fs = [System.IO.File]::OpenRead($ruta)
+    $fs = [System.IO.File]::OpenRead((Completa $ruta))
     $flujos += $fs
     $sc = [System.Net.Http.StreamContent]::new($fs)
     $sc.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::new('application/octet-stream')
@@ -174,7 +179,7 @@ switch ($Accion) {
   }
   'descargar' {
     if (-not $Pfn -or -not $Ruta -or -not $Nombre) { throw 'Faltan -Pfn, -Ruta y -Nombre' }
-    if (-not $Salida) { $Salida = $Nombre }
+    $Salida = Completa $(if ($Salida) { $Salida } else { $Nombre })
     $url = "$base/api/filesystem/apps/file?knownfolderid=LocalAppData&packagefullname=$(Enc $Pfn)&path=$(Enc $Ruta)&filename=$(Enc $Nombre)"
     $resp = $cliente.GetAsync($url).Result
     if (-not $resp.IsSuccessStatusCode) { throw "GET $url -> $($resp.StatusCode)" }
@@ -183,7 +188,7 @@ switch ($Accion) {
     Write-Host "descargado: $Salida ($($bytes.Length) bytes)"
   }
   'captura' {
-    if (-not $Salida) { $Salida = "captura-$(Get-Date -Format yyyyMMdd-HHmmss).png" }
+    $Salida = Completa $(if ($Salida) { $Salida } else { "captura-$(Get-Date -Format yyyyMMdd-HHmmss).png" })
     $bytes = $cliente.GetByteArrayAsync("$base/ext/screenshot?download=true").Result
     [System.IO.File]::WriteAllBytes($Salida, $bytes)
     Write-Host "captura: $Salida ($($bytes.Length) bytes)"

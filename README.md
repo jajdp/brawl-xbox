@@ -34,7 +34,7 @@ the result lives inside an Xbox App Container.
 
 | Piece | What it is |
 |---|---|
-| `tools/parchar_uwp.py` | **57 patches over 23 files** — 48 in WiiCompiled's runtime (GPL-3.0) and 9 in [Aurora](https://github.com/encounter/aurora) (MIT). This is the port |
+| `tools/parchar_uwp.py` | **57 patches over 23 files** — 48 in WiiCompiled's runtime (GPL-3.0; the 2 in Crypto++, Boost 1.0) and 9 in [Aurora](https://github.com/encounter/aurora) (MIT). This is the port |
 | `src/uwp_main.cpp` | The UWP entry point: `SDL_RunApp` → the runtime's `main`. It also writes down what every thread was doing if the game ever stops |
 | `src/compat/unistd.h` | A three-line bridge so zlib compiles against the MSVC ABI |
 | `tools/compilar.ps1` | Everything on the PC side, in order: copy, patch, compile, link and package |
@@ -95,7 +95,7 @@ The detail is in **[`docs/HOW-IT-WORKS.md`](docs/HOW-IT-WORKS.md)**.
 | 7 | The game plays, but **with no background music** | The disc upload had been cut short by a full dev partition and nobody noticed. Uploading now **verifies against the source** |
 | 8 | Shaders compile mid-match and the frame rate dips | Normal, and it cures itself — but a **seed** of your own makes the first match clean. ⚠ The one WiiCompiled ships is NSMBW's: it shares **1 pipeline out of 393** with Brawl |
 | 9 | Taking a **screenshot during a match** could freeze the game for good | Two threads waiting for each other, one inside Aurora and one inside Dawn. `AllowProcessEvents` instead of `AllowSpontaneous`: 83 screenshots in matches later, on two consoles, it has not stopped again |
-| 10 | Uploading the disc twice makes **the save seem lost** | The portal does not overwrite, it leaves a second copy of every file; and the game picks the save by the contents of that folder. Uploading now sends only what is missing |
+| 10 | Uploading the disc twice makes **the save seem lost** | When it extracts a ZIP, the portal does not overwrite: it leaves a second copy of every file, and the game picks the save by the contents of that folder. Uploading now sends only what is missing |
 
 ## Credits
 
@@ -107,12 +107,15 @@ other people's work; without any one of these pieces there would be no port at a
 | **[BrawlRecompiled](https://github.com/josiahg2502-glitch/BrawlRecompiled)** — recompiles *Brawl* itself; the project this port is of | **JosiahG** ([josiahg2502-glitch](https://github.com/josiahg2502-glitch)) | none declared |
 | **[WiiCompiled](https://github.com/patchzyy/Wiicompiled)** — the engine that turns the disc's PowerPC into native C++, and the runtime around it | **patchzyy** | GPL-3.0 |
 | **[Aurora](https://github.com/encounter/aurora)** — stands in for the Wii's GX, the window and input | **Luke Street** ([encounter](https://github.com/encounter)) | MIT, © 2022 |
+| **The UWP port of [Dusklight](https://github.com/TwilitRealm/dusklight)** — `src/uwp_main.cpp` follows the outline of its entry point | **SternXD** | Dusklight: CC0-1.0 |
 | **[nod](https://github.com/encounter/nod)** — reads the disc image | **Luke Street** | MIT, © 2021 |
 | **[uwp-dep](https://github.com/worleydl/uwp-dep)** and **libuwp** — Dawn, SDL3, nod and dxcompiler **built for UWP**, which is the single reason this runs on an Xbox at all | **Daniel Worley** ([worleydl](https://github.com/worleydl)) | libuwp: zlib, © 2025 |
 | **[Dawn](https://dawn.googlesource.com/dawn)** — the WebGPU implementation Aurora draws through | **The Dawn & Tint Authors** (Google) | BSD-3-Clause |
 | **[SDL](https://github.com/libsdl-org/SDL)** — window, input and audio | **Sam Lantinga** and the SDL contributors | zlib |
 | **[Dear ImGui](https://github.com/ocornut/imgui)** — the in-game options overlay | **Omar Cornut** | MIT |
-| **[Crypto++](https://github.com/weidai11/cryptopp)**, **[pugixml](https://github.com/zeux/pugixml)**, **[toml11](https://github.com/ToruNiina/toml11)**, **[fmt](https://github.com/fmtlib/fmt)** | **Wei Dai**; **Arseny Kapoulkine**; **Toru Niina**; **Victor Zverovich** | MIT |
+| **[Dolphin](https://github.com/dolphin-emu/dolphin)** — the free sound and start-up data the runtime reads, which end up in your package | the **Dolphin** team | GPL-2.0-or-later |
+| **[Crypto++](https://github.com/weidai11/cryptopp)** | **Wei Dai** and contributors | Boost 1.0 |
+| **[pugixml](https://github.com/zeux/pugixml)**, **[toml11](https://github.com/ToruNiina/toml11)**, **[fmt](https://github.com/fmtlib/fmt)** | **Arseny Kapoulkine**; **Toru Niina**; **Victor Zverovich** | MIT |
 | **DirectX Shader Compiler** (`dxcompiler`, `dxil`) | **Microsoft** | its own terms |
 | **The patches, the tooling and this documentation** | **Recompilaciones** | GPL-3.0 |
 
@@ -123,11 +126,12 @@ an Xbox port of anything built on Aurora possible. We did not build them, we use
 
 ## License
 
-**[GPL-3.0](LICENSE)** — the same license as WiiCompiled, which is what the 48 runtime patches
-modify. The other 9 patch Aurora (MIT), which is compatible with it.
+**[GPL-3.0](LICENSE)** — the same license as WiiCompiled, which is what 46 of the 57 patches modify.
+The other 11 touch Aurora (9, MIT) and Crypto++ (2, Boost 1.0), and both licenses are compatible with
+it.
 
 **Not one line of BrawlRecompiled itself is reproduced here**: the outer project declares no
-license, so only the GPL-3.0 and MIT trees it carries are touched. The count is in
+license, so only the trees it carries that do have one are touched. The count is in
 [`NOTICE.md`](NOTICE.md).
 
 This project is not affiliated with any of the people or companies above, nor with Microsoft, and
