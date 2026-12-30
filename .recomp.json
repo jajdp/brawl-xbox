@@ -1,0 +1,59 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Super Smash Bros. Brawl",
+  "wikidata": "Q843131",
+  "system": "Wii",
+  "type": "recomp",
+  "original": {
+    "region": "USA",
+    "revision": "Rev 1",
+    "serial": "RSBE01",
+    "sha1": "0e95949ac585f357e79fcd34b20670b5dca97ac2",
+    "crc32": "7d5228c6",
+    "size": 8511160320
+  },
+  "project": "BrawlRecompiled for Xbox (UWP port)",
+  "status": "playable",
+  "targets": [
+    "Xbox Series"
+  ],
+  "toolchain": [
+    "Wiicompiled",
+    "Aurora"
+  ],
+  "approach": "UWP port of BrawlRecompiled, a static recompilation made with WiiCompiled; it draws with Aurora on Direct3D 12.",
+  "started": "2026-11-02",
+  "maintainers": [
+    {
+      "name": "jajdp",
+      "link": "https://github.com/jajdp"
+    }
+  ],
+  "links": [
+    {
+      "label": "Original project",
+      "url": "https://github.com/josiahg2502-glitch/BrawlRecompiled"
+    },
+    {
+      "label": "Recompiler",
+      "url": "https://github.com/patchzyy/Wiicompiled"
+    },
+    {
+      "label": "Graphics library",
+      "url": "https://github.com/encounter/aurora"
+    }
+  ],
+  "help": [
+    "Play the adventure mode and report how far it gets",
+    "Make it go on where it was when the console closes it in the background",
+    "Shorten the preparation of graphics at startup, which grows with use"
+  ],
+  "tags": [
+    "xbox",
+    "uwp",
+    "dev-mode",
+    "fighting",
+    "1080p"
+  ],
+  "notes": "This is a port: the recompilation is BrawlRecompiled, by josiahg2502-glitch, on top of WiiCompiled, by patchzyy. This repository has what the Xbox needs, as a recipe to build it, with no executables. Whole matches have been played at 1080p, with videos, sound and saves: at 60 FPS on Series X and at 53 to 60 on Series S. Still to check: the whole game. If the console closes it in the background, it starts over."
+}
